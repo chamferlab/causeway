@@ -983,7 +983,9 @@ textarea.answer { font-size: 14px; font-weight: 600; min-height: 32px; resize: n
       <li><span class="sw action"></span>Action</li>
       <li><span class="sw condition"></span>Condition</li>
       <li><span class="sw and">AND</span>All causes were needed</li>
-      <li><span class="sw q">?</span>No evidence, or unverified</li>
+      <li><span class="sw badge h">H</span>Hypothesis, to test</li>
+      <li><span class="sw badge ok">✓</span>Confirmed</li>
+      <li><span class="sw q">H</span>No evidence yet</li>
       <li><span class="sw code">E3</span>Cited evidence</li>
       <li><span class="sw shared"></span>Shared cause link</li>
       <li><span class="sw stop">STOP</span>Stop point</li>
@@ -1054,7 +1056,7 @@ const CHART_STYLES = {
   apollo: {name: 'Apollo', about: 'Each effect has at least one action and one condition, all needed (AND).'},
   tree: {name: 'Cause tree', about: 'Each effect has its possible causes, any of which may explain it. Test each hypothesis until it is confirmed or ruled out.'},
 };
-// A cause's status in a cause tree.
+// A cause's status, in both styles. In Apollo, a ruled-out cause moves to the causes ruled out.
 const STATUSES = {
   possible: {name: 'Hypothesis', label: 'HYPOTHESIS', mark: 'H'},
   confirmed: {name: 'Confirmed', label: '✓ CONFIRMED', mark: '✓'},
@@ -1274,12 +1276,12 @@ function uuid() {
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
-// status is used in a cause tree; test, how the cause is or was tested, in both styles. causeType: a
+// status, in both styles: a hypothesis, confirmed, or ruled out (see STATUSES); test, how the cause is or was tested, in both styles. causeType: a
 // key of CAUSE_TYPES, or ''. summary: drawn as the summary of its effects (see summariseCauses). offsetY: how far
 // the node is moved down by hand (negative: up) from where the layout puts it.
 const blankNode = (kind, title) => ({
   id: uuid(), kind, title, description: '', evidenceIds: [], status: 'possible', test: '',
-  unverified: false, controllable: false, causeType: '', summary: false, stopPoint: null, notes: '', offsetY: 0,
+  controllable: false, causeType: '', summary: false, stopPoint: null, notes: '', offsetY: 0,
 });
 
 const blankSignoff = () => Object.fromEntries(Object.keys(SIGNOFF_ROLES).map(k => [k, {name: '', date: ''}]));
@@ -1506,7 +1508,7 @@ function pasteBranchData(data, effectId) {
     const text = key => typeof n[key] === 'string' ? n[key] : '';
     state.nodes.push({...blankNode(kind, text('title')), id: ids.get(old),
       description: text('description'), test: text('test'), notes: text('notes'), evidenceIds: kept,
-      status: n.status in STATUSES ? n.status : 'possible', unverified: n.unverified === true, controllable: n.controllable === true, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true,
+      status: n.unverified === true ? 'possible' : n.status in STATUSES ? n.status : 'possible', controllable: n.controllable === true, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true,
       stopPoint: n.stopPoint && n.stopPoint.reason in STOP_REASONS ? {reason: n.stopPoint.reason, note: typeof n.stopPoint.note === 'string' ? n.stopPoint.note : ''} : null,
       offsetY: old !== data.rootId && Number.isFinite(n.offsetY) ? n.offsetY : 0});
   }
@@ -1917,11 +1919,11 @@ function gatherLinks(links) {
   state.links.splice(at, 0, ...links);
 }
 // One new group, taking the causes out of any they were in; each cause is an alternative of its own,
-// and unverified until the evidence settles it.
+// and a hypothesis until the evidence settles it.
 function makeAlternatives(ids, effectId) {
   const members = new Set(ids), links = state.links.filter(l => l.effectId === effectId && members.has(l.causeId)), group = uuid();
   gatherLinks(links);
-  for (const l of links) { l.orGroup = group; delete l.scenario; byId(l.causeId).unverified = true; byId(l.causeId).offsetY = 0; }
+  for (const l of links) { l.orGroup = group; delete l.scenario; byId(l.causeId).status = 'possible'; byId(l.causeId).offsetY = 0; }
   tidyOrGroups();
 }
 function leaveAlternatives(effectId, causeId) {
@@ -1929,7 +1931,7 @@ function leaveAlternatives(effectId, causeId) {
   if (link) { delete link.orGroup; delete link.scenario; }
   tidyOrGroups();
 }
-// A new alternative under the effect: an action and the condition it acted on, both unverified. It
+// A new alternative under the effect: an action and the condition it acted on, both hypotheses. It
 // joins the effect's group of alternatives, the last if it has more than one. With no group yet, the
 // effect's causes become the first alternative, or, with none, a first action and condition are added
 // too. Returns the new action.
@@ -1940,7 +1942,7 @@ function addScenario(effectId, group = orGroupsOf(effectId).at(-1)) {
     const links = causeLinks(effectId);
     if (links.length) {
       const key = uuid();
-      for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).unverified = true; byId(l.causeId).offsetY = 0; }
+      for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).status = 'possible'; byId(l.causeId).offsetY = 0; }
     } else newScenario(effectId, groupId);
   }
   const action = newScenario(effectId, groupId);
@@ -1951,7 +1953,7 @@ function addScenario(effectId, group = orGroupsOf(effectId).at(-1)) {
 function newScenario(effectId, groupId) {
   const key = uuid(), made = ['action', 'condition'].map(kind => addCause(effectId, kind));
   for (const n of made) {
-    n.unverified = true;
+    n.status = 'possible';
     Object.assign(state.links.find(l => l.effectId === effectId && l.causeId === n.id), {orGroup: groupId, scenario: key});
   }
   return made[0];
@@ -1969,7 +1971,7 @@ function joinScenario(ids, effectId) {
   const members = new Set(ids), links = state.links.filter(l => l.effectId === effectId && members.has(l.causeId));
   const existing = links.find(l => l.orGroup)?.orGroup, groupId = existing || uuid(), key = uuid();
   gatherLinks(links);
-  for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).unverified = true; byId(l.causeId).offsetY = 0; }
+  for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).status = 'possible'; byId(l.causeId).offsetY = 0; }
   const action = existing ? null : newScenario(effectId, groupId);
   tidyOrGroups();
   return action;
@@ -1996,7 +1998,7 @@ function joinSibling(effectId, causeId, siblingId) {
   if (!from?.orGroup || !link || !alternativePlace(effectId, siblingId)) return false;
   from.scenario = scenarioKey(from);
   Object.assign(link, {orGroup: from.orGroup, scenario: from.scenario});
-  byId(causeId).unverified = true;
+  byId(causeId).status = 'possible';
   return true;
 }
 
@@ -2011,14 +2013,9 @@ function reveal(id) {
 const sameGroup = (a, b) => treeStyle() || a.kind === b.kind;
 
 // ---- Chart style ----
-// Moving an RCA to the other style keeps everything. A cause's status and Apollo's unverified flag
-// are carried across; what the new style still needs shows up as rule issues.
+// Moving an RCA to the other style keeps everything, each cause's status too; what the new style
+// still needs shows up as rule issues.
 function convertStyle(style) {
-  for (const n of state.nodes) {
-    if (!isCause(n)) continue;
-    if (style === 'tree') { if (n.status !== 'ruled-out') n.status = n.unverified || !hasEvidence(n) ? 'possible' : 'confirmed'; }
-    else n.unverified = n.status === 'possible';
-  }
   state.meta.style = style;
 }
 // The rule issues the RCA would have in the other style, without changing it.
@@ -2125,8 +2122,10 @@ function compareToTimeline(id, phaseId) {
 
 const isCause = n => n.kind !== 'effect';
 const hasEvidence = n => n.evidenceIds.some(evidenceById);
-// The "?" on a cause: in Apollo, unverified or without evidence; in a cause tree, not yet ruled out and without evidence.
-const needsEvidence = n => treeStyle() ? n.status !== 'ruled-out' && !hasEvidence(n) : n.unverified || !hasEvidence(n);
+// A status badge turns orange on a cause not ruled out that has no evidence.
+const needsEvidence = n => n.status !== 'ruled-out' && !hasEvidence(n);
+// Confirmed, and backed by evidence.
+const isVerified = n => n.status === 'confirmed' && hasEvidence(n);
 const isRuledOut = n => treeStyle() && isCause(n) && n.status === 'ruled-out';
 // In a cause tree, the ruled-out causes on the tree; they are listed with the causes ruled out.
 const treeRuledOut = () => state.nodes.filter(isRuledOut);
@@ -2157,7 +2156,7 @@ function causeIssues() {
       text: 'Ends at a human error: ask why the error was possible (procedure, training, design, workload)'});
     if (ruled && !n.test.trim() && !hasEvidence(n)) issues.push({nodeId: n.id, level: 'warning', code: 'ruled-basis',
       text: 'Ruled out without a reason: write how it was ruled out, or cite the evidence'});
-    if (tree && n.status === 'confirmed' && n.evidenceIds.filter(evidenceById).length === 1) issues.push({nodeId: n.id, level: 'info', code: 'one-evidence',
+    if (n.status === 'confirmed' && n.evidenceIds.filter(evidenceById).length === 1) issues.push({nodeId: n.id, level: 'info', code: 'one-evidence',
       text: 'Confirmed on one evidence item: a second, independent one makes it firm'});
     if (!ruled && !solutionsFor(n.id).length) {
       if (n.stopPoint?.reason === 'solution-found') issues.push({nodeId: n.id, level: 'warning', code: 'no-solution',
@@ -2224,15 +2223,22 @@ function recordIssues() {
 
 // A cause tree: each confirmed cause needs evidence, each possible cause a test, and each confirmed
 // branch a stop point. Ruled-out causes need nothing more, unless one of their causes is confirmed.
+// In both styles: a confirmed cause needs evidence, and a hypothesis a test.
+function statusIssues(n) {
+  const issues = [];
+  if (n.status === 'confirmed' && !hasEvidence(n)) issues.push({nodeId: n.id, level: 'error', code: 'evidence', text: 'Confirmed without evidence'});
+  // A confirmed cause happened, so its effects did too.
+  const confirmedCause = causesOf(n.id).find(c => c.status === 'confirmed');
+  if (n.status === 'possible') issues.push({nodeId: n.id, level: 'warning', code: 'untested', text: confirmedCause ? `Its cause "${confirmedCause.title}" is confirmed: confirm this too`
+    : hasEvidence(n) ? 'Not confirmed or ruled out yet' : 'Not tested yet: no evidence'});
+  return issues;
+}
 function treeIssues() {
   const issues = [], live = reachable();
   for (const n of state.nodes) {
     if (!live.has(n.id) || !isCause(n)) continue;
-    if (n.status === 'confirmed' && !hasEvidence(n)) issues.push({nodeId: n.id, level: 'error', code: 'evidence', text: 'Confirmed without evidence'});
-    // A confirmed cause happened, so its effects did too.
+    issues.push(...statusIssues(n));
     const confirmedCause = causesOf(n.id).find(c => c.status === 'confirmed');
-    if (n.status === 'possible') issues.push({nodeId: n.id, level: 'warning', code: 'untested', text: confirmedCause ? `Its cause "${confirmedCause.title}" is confirmed: confirm this too`
-      : hasEvidence(n) ? 'Not confirmed or ruled out yet' : 'Not tested yet: no evidence'});
     if (n.status === 'ruled-out' && confirmedCause) issues.push({nodeId: n.id, level: 'error', code: 'contradiction',
       text: `Ruled out, but its cause "${confirmedCause.title}" is confirmed`});
     if (n.status === 'confirmed' && !causesOf(n.id).some(c => c.status !== 'ruled-out') && !n.stopPoint) issues.push({nodeId: n.id, level: 'info', code: 'open-branch',
@@ -2248,7 +2254,7 @@ function apolloIssues() {
     if (!live.has(n.id)) continue;
     if (n.kind === 'cause') issues.push({nodeId: n.id, level: 'error', code: 'type', text: 'Choose a type: action or condition'});
     if (isCause(n) && n.status === 'ruled-out') issues.push({nodeId: n.id, level: 'error', code: 'ruled',
-      text: 'Ruled out in the cause tree: move it to the causes ruled out (Rule out)'});
+      text: 'Ruled out: in Apollo, move it to the causes ruled out (Rule out)'});
     const causes = causesOf(n.id);
     const isEffect = causes.length > 0 || n.kind === 'effect';
     if (isEffect) {
@@ -2260,7 +2266,7 @@ function apolloIssues() {
     // Alternatives are settled by ruling out all but one. An alternative is verified when each of its causes is.
     const groups = orGroupsOf(n.id), shared = causeUnits(n.id).filter(u => u.plain).flat();
     for (const group of groups) {
-      const verified = group.scenarios.find(sc => sc.every(c => !needsEvidence(c)));
+      const verified = group.scenarios.find(sc => sc.every(isVerified));
       for (const sc of group.scenarios) {
         for (const c of sc) issues.push({nodeId: c.id, level: 'warning', code: 'alternatives', text: !verified
           ? `One of ${group.scenarios.length} alternatives (OR): test them, and rule out all but one`
@@ -2275,8 +2281,7 @@ function apolloIssues() {
     }
     if (groups.length > 1) issues.push({nodeId: n.id, level: 'warning', code: 'or-groups',
       text: `${groups.length} groups of alternatives (OR) allow every mix of them: put each action with its condition as one alternative (select them, then Make them one alternative)`});
-    if (isCause(n) && needsEvidence(n)) issues.push({nodeId: n.id, level: 'warning', code: 'evidence',
-      text: n.unverified ? 'Marked unverified' : 'No evidence linked'});
+    if (isCause(n)) issues.push(...statusIssues(n));
     if (isCause(n) && !causes.length && !n.stopPoint) issues.push({nodeId: n.id, level: 'info', code: 'open-branch',
       text: 'Branch ends without a stop point'});
   }
@@ -2328,13 +2333,15 @@ function nodeFoot(n, hidden) {
 }
 const hasFoot = f => f.codes.length || f.controllable || f.stop || f.hidden;
 
-// In a cause tree a cause has no kind label: its status badge in the corner says it. The label line
-// stays for its root cause type, when it has one, and says RULED OUT on a ruled-out cause.
-const statusBadge = n => treeStyle() && isCause(n);
-const kindLine = n => statusBadge(n) && !n.causeType && n.status !== 'ruled-out' ? 0 : KIND_LINE;
+// A cause has a status badge in the corner, in both styles. In a cause tree it has no kind label: the
+// badge says it. The label line stays for its root cause type, when it has one, and says RULED OUT on a
+// ruled-out cause. In Apollo the label line says action or condition, beside the badge.
+const statusBadge = n => isCause(n);
+const treeBadge = n => treeStyle() && isCause(n);
+const kindLine = n => treeBadge(n) && !n.causeType && n.status !== 'ruled-out' ? 0 : KIND_LINE;
 
 function nodeSize(n, hidden) {
-  const lines = wrapText(n.title.trim() || 'Untitled', NODE_W - 2 * NODE_PAD_X - (statusBadge(n) ? BADGE_ROOM : 0), TITLE_SIZE, 600);
+  const lines = wrapText(n.title.trim() || 'Untitled', NODE_W - 2 * NODE_PAD_X - (treeBadge(n) ? BADGE_ROOM : 0), TITLE_SIZE, 600);
   const foot = nodeFoot(n, hidden);
   const h = NODE_PAD_Y * 2 + kindLine(n) + lines.length * TITLE_LINE + (hasFoot(foot) ? FOOT_LINE : 0);
   return {w: NODE_W, h, lines, foot};
@@ -2648,8 +2655,8 @@ function nodeMarkup(b, opts) {
   else if (issue === 'error') s += `<rect x="-5" y="-5" width="${w + 10}" height="${h + 10}" rx="11" fill="none" stroke="${C.issue}" stroke-width="2" stroke-dasharray="5 4"/>`;
   s += `<rect width="${w}" height="${h}" rx="8" ${attrs({fill: c.fill, stroke: c.stroke, 'stroke-width': c.dash || n.kind === 'condition' ? 1.5 : isPrimary ? 2 : 1, 'stroke-dasharray': c.dash})}/>`;
   const type = CAUSE_TYPES[n.causeType]?.tag;
-  const kind = isPrimary ? KINDS.effect.label : statusBadge(n) ? [n.status === 'ruled-out' && 'RULED OUT', type].filter(Boolean).join(' · ') : [n.kind === 'effect' ? 'EFFECT' : treeStyle() ? STATUSES[n.status].label
-    : n.kind === 'cause' ? 'CAUSE · CHOOSE A TYPE' : KINDS[n.kind].label, type].filter(Boolean).join(' · ');
+  const kind = isPrimary ? KINDS.effect.label : treeBadge(n) ? [n.status === 'ruled-out' && 'RULED OUT', type].filter(Boolean).join(' · ') : [n.kind === 'effect' ? 'EFFECT' : treeStyle() ? STATUSES[n.status].label
+    : n.kind === 'cause' ? 'CAUSE · CHOOSE A TYPE' : KINDS[n.kind].label, isCause(n) && n.status === 'ruled-out' && 'RULED OUT', type].filter(Boolean).join(' · ');
   const kl = kindLine(n);
   if (kl) s += `<text x="${NODE_PAD_X}" y="${NODE_PAD_Y + 9}" font-size="9.5" font-weight="700" letter-spacing="0.8" fill="${c.sub}">${kind}</text>`;
   s += `<text x="${NODE_PAD_X}" font-size="${TITLE_SIZE}" font-weight="600" fill="${c.text}">`;
@@ -2691,7 +2698,7 @@ function nodeMarkup(b, opts) {
     const open = !collapsed.has(n.id);
     s += `<g class="toggle" transform="translate(${w} ${h / 2})"><title>${open ? 'Collapse' : 'Expand'} this branch (Space)</title><circle r="8" fill="${C.panel}" stroke="${C.wire}" stroke-width="1.5"/><path d="M -3.5 0 H 3.5${open ? '' : ' M 0 -3.5 V 3.5'}" stroke="${C.stop}" stroke-width="1.6"/></g>`;
   }
-  // A cause tree's status badge: H for a hypothesis, a tick for confirmed, a cross for ruled out.
+  // The status badge: H for a hypothesis, a tick for confirmed, a cross for ruled out.
   // Orange while a hypothesis or a confirmed cause has no evidence.
   if (statusBadge(n)) {
     const bare = needsEvidence(n), mark = STATUSES[n.status].mark;
@@ -2701,8 +2708,6 @@ function nodeMarkup(b, opts) {
       : {fill: C.panel, stroke: C.possible.stroke, text: C.possible.text};
     s += `<g class="status-badge" transform="translate(${w - 3} 3)"><title>${STATUSES[n.status].name}${bare ? ': no evidence linked' : ''}</title><circle r="11" fill="${look.fill}" stroke="${C.panel}" stroke-width="2"/>`
       + `<circle r="9.5" fill="none" stroke="${look.stroke}" stroke-width="1.2"/><text y="${mark === 'H' ? 4.5 : 4.8}" font-size="${mark === 'H' ? 12.5 : 13}" font-weight="800" text-anchor="middle" fill="${look.text}">${mark}</text></g>`;
-  } else if (isCause(n) && needsEvidence(n)) {
-    s += `<g transform="translate(${w - 3} 3)"><title>${n.unverified && !treeStyle() ? 'Unverified' : 'No evidence linked'}</title><circle r="11" fill="${C.unverified.fill}" stroke="${C.panel}" stroke-width="2"/><text y="4.5" font-size="13" font-weight="800" text-anchor="middle" fill="${C.unverified.text}">?</text></g>`;
   }
   return s + '</g>';
 }
@@ -2888,14 +2893,14 @@ function renderSelectionProperties(box, ids) {
     </div>
     ${tree ? '' : `<div class="section">
       <div class="panel-title">Alternatives (OR)</div>
-      <p class="note" style="margin-top:0">One explanation caused the effect, but the evidence cannot yet tell which. Make each of them an alternative, or make them together one alternative: an action and the condition it acted on, all needed (AND). Alternatives are unverified until all but one are ruled out.</p>
+      <p class="note" style="margin-top:0">One explanation caused the effect, but the evidence cannot yet tell which. Make each of them an alternative, or make them together one alternative: an action and the condition it acted on, all needed (AND). Alternatives are hypotheses until the evidence confirms one and rules out the others.</p>
       <div class="button-grid">
         <button class="button" id="inspAlternatives" ${orProblem ? 'disabled' : ''} title="Each cause an alternative of its own (Alt+O)">Make them alternatives</button>
         <button class="button" id="inspOneAlternative" ${oneProblem ? 'disabled' : ''} title="All of them one alternative, joined by AND (Alt+Shift+O)">Make them one alternative</button>
       </div>
       ${orProblem || oneProblem ? `<p class="note">${escapeHtml(orProblem || oneProblem)}</p>` : ''}
     </div>`}
-    ${tree && causes.length ? `<div class="section"><div class="panel-title">Status of ${plural(causes.length, 'cause')}</div>
+    ${causes.length ? `<div class="section"><div class="panel-title">Status of ${plural(causes.length, 'cause')}</div>
       <div class="segmented status" role="group" aria-label="Status">${Object.entries(STATUSES).map(([k, st], i) =>
       `<button data-status="${k}" class="${k}" ${pressed(causes.every(c => c.status === k))} title="${st.name} (Alt+${i + 1})">${st.mark} ${st.name}</button>`).join('')}</div></div>` : ''}
     ${causes.length ? `<button class="button danger block" id="inspDelete" style="margin-top:16px">Delete ${plural(causes.length, 'node')} <kbd>Del</kbd></button>` : ''}`;
@@ -2994,17 +2999,16 @@ function renderNodeProperties(box, n) {
   box.innerHTML = `
     <div class="kind-row"><span class="kind-chip ${nodeLook(n)}">${kindName.toUpperCase()}</span><span class="muted">${about}</span></div>
     ${issues.map(i => `<div class="info ${i.level === 'info' ? '' : i.level === 'error' ? 'error' : 'warn'}">${escapeHtml(i.text)}</div>`).join('')}
-    ${isPrimary ? '' : tree ? `<div class="segmented status" role="group" aria-label="Status">${Object.entries(STATUSES).map(([k, st], i) =>
-      `<button data-status="${k}" class="${k}" ${pressed(n.status === k)} title="${st.name} (Alt+${i + 1})">${st.mark} ${st.name}</button>`).join('')}</div>`
-      : `<div class="segmented" role="group" aria-label="Cause type">
+    ${isPrimary ? '' : `<div class="segmented status" role="group" aria-label="Status">${Object.entries(STATUSES).map(([k, st], i) =>
+      `<button data-status="${k}" class="${k}" ${pressed(n.status === k)} title="${tree || k !== 'ruled-out' ? st.name : 'Rule out: move it to the causes ruled out, with its evidence'} (Alt+${i + 1})">${st.mark} ${st.name}</button>`).join('')}</div>`}
+    ${isPrimary || tree ? '' : `<div class="segmented" role="group" aria-label="Cause type" style="margin-top:8px">
       <button data-kind="action" ${pressed(n.kind === 'action')} title="A momentary cause that happened at a point in time">Action</button>
       <button data-kind="condition" ${pressed(n.kind === 'condition')} title="A cause that existed over time">Condition</button>
     </div>`}
     ${area('Title <span class="muted">required</span>', 'nodeTitle', n.title, 'rows="2" style="min-height:44px"')}
-    ${isPrimary ? '' : area('How it is tested', 'nodeTest', n.test, `rows="2" style="min-height:44px" placeholder="${!tree ? 'The check or test that confirmed it' : {possible: 'The check or test that will confirm it or rule it out', confirmed: 'The check or test that confirmed it', 'ruled-out': 'The check or test that ruled it out'}[n.status]}"`)}
+    ${isPrimary ? '' : area('How it is tested', 'nodeTest', n.test, `rows="2" style="min-height:44px" placeholder="${{possible: 'The check or test that will confirm it or rule it out', confirmed: 'The check or test that confirmed it', 'ruled-out': 'The check or test that ruled it out'}[n.status]}"`)}
     <div class="flags">
-      ${isPrimary ? '' : (tree ? '' : flagBox('nodeUnverified', n.unverified, 'Unverified (?)', 'A candidate cause that evidence has not confirmed yet'))
-        + flagBox('nodeControllable', n.controllable, 'Controllable', 'The organisation can change this cause: a candidate for a solution')}
+      ${isPrimary ? '' : flagBox('nodeControllable', n.controllable, 'Controllable', 'The organisation can change this cause: a candidate for a solution')}
       ${flagBox('nodeStop', !!n.stopPoint, 'Stop point', 'The branch ends here')}
     </div>
     ${isPrimary ? '' : `<label class="field">Root cause type <span class="muted">for 8D</span></label>
@@ -3030,7 +3034,7 @@ function renderNodeProperties(box, n) {
         <button class="code" data-highlight="${e.id}" title="Highlight every node that cites ${escapeHtml(e.code)}">${escapeHtml(e.code)}</button>
         <div class="body"><span>${escapeHtml(e.description)}</span><small>${escapeHtml([e.type === 'inferred' ? 'Inferred' : 'Sensed', e.collectedBy, e.date].filter(Boolean).join(' · '))}</small></div>
         <button class="unlink" data-unlink="${e.id}" title="Unlink ${escapeHtml(e.code)}; it stays in the evidence log" aria-label="Unlink ${escapeHtml(e.code)}">×</button>
-      </div>`).join('') : isCause(n) ? `<p class="empty-note">No evidence linked yet. ${tree ? 'A confirmed cause needs evidence.' : 'Every cause needs evidence.'}</p>` : ''}
+      </div>`).join('') : isCause(n) ? `<p class="empty-note">No evidence linked yet. A confirmed cause needs evidence.</p>` : ''}
       <div class="combo">
         <label class="field" for="evidenceSearch" style="margin-top:4px">Link or add evidence</label>
         <input class="text" id="evidenceSearch" role="combobox" aria-expanded="false" aria-controls="evidenceOptions" aria-autocomplete="list" autocomplete="off" placeholder="Type a code, a word, or new evidence">
@@ -3101,7 +3105,6 @@ function renderNodeProperties(box, n) {
     render(); persist();
   });
   const flag = (id, apply) => { if ($(id)) $(id).onchange = e => { apply(e.target.checked); render(); persist(); }; };
-  flag('nodeUnverified', on => { n.unverified = on; });
   flag('nodeControllable', on => { n.controllable = on; });
   flag('nodeStop', on => { n.stopPoint = on ? {reason: 'solution-found', note: ''} : null; });
   if ($('nodeStopReason')) $('nodeStopReason').onchange = e => { n.stopPoint.reason = e.target.value; render(); persist(); };
@@ -3179,7 +3182,7 @@ const NEEDS = {
   type: n => `${plural(n, 'cause')} without a type: choose action or condition`,
   'causal-set': n => `${plural(n, 'effect')} missing an action or a condition`,
   ruled: n => `${plural(n, 'ruled-out cause')} to move to the causes ruled out`,
-  evidence: (n, style) => style === 'tree' ? `${plural(n, 'confirmed cause')} without evidence` : `${plural(n, 'cause')} without evidence, or unverified`,
+  evidence: n => `${plural(n, 'confirmed cause')} without evidence`,
   untested: n => `${plural(n, 'hypothesis', 'hypotheses')} still to test`,
   'open-branch': n => `${plural(n, 'branch', 'branches')} without a stop point`,
   'human-error': n => `${plural(n, 'cause')} ending at a human error`,
@@ -3201,8 +3204,8 @@ function askSwitchStyle(style) {
   const name = CHART_STYLES[style].name;
   openDialog(`<h2>Switch to ${style === 'tree' ? 'a cause tree' : 'Apollo'}?</h2>
     <p>${style === 'tree'
-      ? 'Nothing is lost. Each cause backed by evidence becomes <b>confirmed</b>; one without evidence, or unverified, becomes a <b>hypothesis</b>. Actions and conditions keep their type, for a move back.'
-      : 'Nothing is lost. <b>Hypotheses</b> become unverified (?). Causes made in the tree have no type yet, and each effect needs an action and a condition.'}</p>
+      ? 'Nothing is lost. Each cause keeps its status: hypothesis, confirmed, or ruled out. Actions and conditions keep their type, for a move back.'
+      : 'Nothing is lost. Each cause keeps its status. Causes made in the tree have no type yet, each effect needs an action and a condition, and causes ruled out on the tree move to the causes ruled out.'}</p>
     <div class="sub">Still needed after the switch</div>
     ${groups.size ? `<ul class="needs">${[...groups].map(([code, g]) => `<li class="need-${g.level}">${NEEDS[code]?.(g.n, style) ?? plural(g.n, 'issue')}</li>`).join('')}</ul>
       <p class="note">Each one shows in the issues list, and is outlined on the chart, so you can work through them.</p>`
@@ -3377,19 +3380,21 @@ function summariseSelected() {
 }
 
 // A candidate cause that the evidence rejects moves to the causes ruled out, with its evidence.
+// In a cause tree it stays on the tree, with the status ruled out.
 function ruleOutSelected() {
-  const n = byId(selected);
-  if (!n || n.id === state.problem.primaryEffectId) return;
-  // In a cause tree a ruled-out cause stays on the tree.
+  const nodes = selection().map(byId).filter(isCause);
+  if (!nodes.length) return;
   if (treeStyle()) { setNodeStatus('ruled-out'); return; }
-  const ids = deletionSet(n.id), others = ids.length - 1;
-  if (others && !confirm(`Rule out "${n.title}"? The ${others} cause${others > 1 ? 's' : ''} that only it supports will be deleted.`)) return;
-  const effect = effectsOf(n.id)[0];
-  toRuledOut(n);
+  const ids = deletionSet(...nodes.map(n => n.id)), others = ids.length - nodes.length;
+  const what = nodes.length === 1 ? `"${nodes[0].title}"` : plural(nodes.length, 'cause');
+  if (others && !confirm(`Rule out ${what}? The ${plural(others, 'cause')} that only ${nodes.length === 1 ? 'it supports' : 'they support'} will be deleted.`)) return;
+  const effect = effectsOf(nodes[0].id).find(e => !ids.includes(e.id));
+  for (const n of nodes) toRuledOut(n);
   deleteNodes(ids);
+  picked.clear();
   selected = effect?.id ?? null;
   render(); persist();
-  setStatus(`Moved "${n.title}" to the causes ruled out`);
+  setStatus(`Moved ${what} to the causes ruled out`);
 }
 // The ruled-out record of a node about to be deleted.
 function toRuledOut(n) {
@@ -3414,7 +3419,7 @@ function alternativesSelected() {
   if (problem) { setStatus(problem); return; }
   makeAlternatives(ids, effectId);
   render(); persist();
-  setStatus(`${plural(ids.length, 'alternative')} (OR), marked unverified: test them, and rule out all but one`);
+  setStatus(`${plural(ids.length, 'alternative')} (OR), each a hypothesis (H): test them, and rule out all but one`);
 }
 // Keep this one: the cause's alternative stays, and the causes of the others are ruled out.
 function keepAlternative() {
@@ -3438,9 +3443,9 @@ function addScenarioToSelected(edit = true) {
   const action = addScenario(n.id);
   picked.clear();
   addedCause(action, edit);
-  setStatus(grouped ? 'Added an alternative (OR): an action and a condition, both unverified. Name them'
+  setStatus(grouped ? 'Added an alternative (OR): an action and a condition, both hypotheses (H). Name them'
     : had ? `The ${plural(had, 'cause')} of "${n.title}" are now one alternative, and a second is added: an action and a condition (OR). Name them`
-    : 'Added two alternatives (OR), each an action and a condition, all unverified. Name them');
+    : 'Added two alternatives (OR), each an action and a condition, all hypotheses (H). Name them');
 }
 // The selected causes of one effect become one alternative: all needed together (AND).
 function joinSelected() {
@@ -3450,7 +3455,7 @@ function joinSelected() {
   if (action) { picked.clear(); addedCause(action, true); }
   else { render(); persist(); }
   setStatus(action ? `${plural(ids.length, 'cause')} made one alternative; a second alternative is added (OR): name its action and condition`
-    : `${plural(ids.length, 'cause')} made one alternative (AND), unverified until the evidence settles it`);
+    : `${plural(ids.length, 'cause')} made one alternative (AND), hypotheses (H) until the evidence settles it`);
 }
 function moveScenarioSelected(key) {
   const effectId = layout.parent.get(selected);
@@ -3459,14 +3464,16 @@ function moveScenarioSelected(key) {
   setStatus(key === 'new' ? 'Now an alternative of its own' : 'Moved to that alternative');
 }
 
-// A cause tree: Alt+1, Alt+2, and Alt+3 set the status of the selected causes. A confirmed cause happened,
+// Alt+1, Alt+2, and Alt+3 set the status of the selected causes; in Apollo, Alt+3 rules them out, to
+// the causes ruled out. A confirmed cause happened,
 // so the effects it leads to did too: the possible ones on the way to the primary effect are confirmed
 // with it. A ruled-out effect stops the way; the issues list flags it. When a confirmed cause becomes
 // a hypothesis or is ruled out, the effects it confirmed go back to hypotheses: each one that has no
 // other confirmed cause and no evidence of its own.
 function setNodeStatus(status) {
   const nodes = selection().map(byId).filter(isCause);
-  if (!nodes.length || !treeStyle()) return;
+  if (!nodes.length) return;
+  if (status === 'ruled-out' && !treeStyle()) { ruleOutSelected(); return; }
   let more = 0, fewer = 0;
   for (const n of nodes) {
     const was = n.status;
@@ -3879,7 +3886,7 @@ window.addEventListener('keydown', e => {
     const code = e.code.replace(/^(Key|Digit)/, '').toLowerCase();
     // Alt+A adds an action and Alt+C a condition; in a cause tree, Alt+A adds a cause.
     const kind = !e.shiftKey && (treeStyle() ? {a: 'cause'} : {a: 'action', c: 'condition'})[code];
-    const status = treeStyle() && !e.shiftKey && {1: 'possible', 2: 'confirmed', 3: 'ruled-out'}[code];
+    const status = !e.shiftKey && {1: 'possible', 2: 'confirmed', 3: 'ruled-out'}[code];
     if (kind) { e.preventDefault(); addCauseToSelected(kind, false); }
     else if (status) { e.preventDefault(); setNodeStatus(status); }
     else if (code === 'l' && !e.shiftKey) { e.preventDefault(); startLinking(); }
@@ -4003,10 +4010,17 @@ function normalizeProject(p) {
     problem: {...blank.problem, ...p.problem, significance: {...blank.problem.significance, ...p.problem?.significance}},
   };
   for (const key of ['evidence', 'ruledOut', 'solutions', 'actions']) s[key] = Array.isArray(p[key]) ? p[key] : [];
-  s.nodes = p.nodes.filter(n => n?.id).map(n => ({...blankNode(n.kind in KINDS ? n.kind : 'condition', ''), ...n,
-    kind: n.kind in KINDS ? n.kind : 'condition', status: n.status in STATUSES ? n.status : 'possible', test: typeof n.test === 'string' ? n.test : '',
-    offsetY: Number.isFinite(n.offsetY) ? n.offsetY : 0, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true,
-    evidenceIds: Array.isArray(n.evidenceIds) ? n.evidenceIds : []}));
+  // Before v1.25 an Apollo cause had no status, only an unverified flag (?): one unverified, or without
+  // evidence, is a hypothesis; one backed by evidence is confirmed.
+  const evidenceIds = new Set(s.evidence.map(e => e?.id)), oldApollo = n => s.meta.style === 'apollo' && typeof n.unverified === 'boolean' && n.status !== 'ruled-out';
+  s.nodes = p.nodes.filter(n => n?.id).map(n => {
+    const ids = Array.isArray(n.evidenceIds) ? n.evidenceIds : [];
+    const {unverified, ...rest} = {...blankNode(n.kind in KINDS ? n.kind : 'condition', ''), ...n,
+      kind: n.kind in KINDS ? n.kind : 'condition', test: typeof n.test === 'string' ? n.test : '',
+      status: oldApollo(n) ? (n.unverified || !ids.some(id => evidenceIds.has(id)) ? 'possible' : 'confirmed') : n.status in STATUSES ? n.status : 'possible',
+      offsetY: Number.isFinite(n.offsetY) ? n.offsetY : 0, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true, evidenceIds: ids};
+    return rest;
+  });
   if (!s.nodes.some(n => n.id === s.problem.primaryEffectId)) throw Error('The primary effect is missing.');
   // Further problems: each with a primary effect that is on the chart, is no cause, and is not taken.
   const causeIds = new Set(s.links.map(l => l?.causeId)), taken = new Set([s.problem.primaryEffectId]);
@@ -5776,7 +5790,7 @@ function fullReport() {
       <h2>${treeStyle() ? 'Cause tree' : 'Cause-and-effect chart'}</h2>
       <p class="r-legend">${treeStyle()
         ? 'Read left to right: each effect, then its possible causes. Red: primary effect. Solid teal, with a bold link: confirmed. White, dashed, H: hypothesis, still to test. Grey, RULED OUT, ✕: ruled out. E-codes: evidence. Orange badge: no evidence. Double bar and STOP: stop point. OCCURRENCE, ESCAPE, SYSTEMIC on the top line: root cause type. Dashed purple: a further link of a shared cause.'
-        : 'Read left to right: each effect, then the causes that were all needed for it (AND). OR, dashed: alternatives, one of which was needed, still to settle; the causes of one alternative are joined by their own AND. Red: primary effect. Dark: action. Light: condition. E-codes: evidence. ?: no evidence or unverified. Double bar and STOP: stop point. OCCURRENCE, ESCAPE, SYSTEMIC on the top line: root cause type. Dashed purple: a further link of a shared cause.'}</p>
+        : 'Read left to right: each effect, then the causes that were all needed for it (AND). OR, dashed: alternatives, one of which was needed, still to settle; the causes of one alternative are joined by their own AND. Red: primary effect. Dark: action. Light: condition. Badge: H, hypothesis, still to test; ✓, confirmed. E-codes: evidence. Orange badge: no evidence. Double bar and STOP: stop point. OCCURRENCE, ESCAPE, SYSTEMIC on the top line: root cause type. Dashed purple: a further link of a shared cause.'}</p>
       ${chartFigures().join('')}
       ${issues.length ? `<h3>Open rule issues</h3><ul>${issues.map(i => `<li class="${i.level === 'error' ? 'r-issue-error' : ''}">${escapeHtml(issueTitle(i))}: ${escapeHtml(i.text)}</li>`).join('')}</ul>` : ''}
     </section>
@@ -6011,6 +6025,8 @@ function exampleRca() {
 
   const node = (key, kind, title, opts = {}) => {
     const n = {...blankNode(kind, title), ...opts, evidenceIds: (opts.evidence || []).map(code => ev[code])};
+    // A cause backed by evidence is confirmed; one without is a hypothesis still.
+    if (kind !== 'effect' && n.evidenceIds.length) n.status = 'confirmed';
     delete n.evidence;
     s.nodes.push(n); ids[key] = n.id;
   };
@@ -6438,7 +6454,7 @@ const GUIDES = {
       'Cite it: on a cause in the chart, a step in the 5 Whys, an event, or a ruled-out cause. <b>Show</b> highlights the causes that cite it.',
     ],
     tips: [
-      'A cause with no evidence is an opinion. The chart flags it with an orange <b>?</b>.',
+      'A cause with no evidence is an opinion. The chart turns its status badge orange.',
       'A cause confirmed on a single item is weak: a second, independent item makes it firm.',
       'Opinions and statements of what “always” happens are not evidence; logs, measurements, photos, and parts are.',
     ],
@@ -6541,7 +6557,7 @@ const GUIDES = {
     steps: [
       'Select the primary effect and ask: what action, and what condition, were both needed for it? <b>+ Action</b> (<kbd>Tab</kbd>) and <b>+ Condition</b> (<kbd>Shift+Tab</kbd>) add them; <kbd>Enter</kbd> adds another beside the selected one. Type to name the new cause.',
       'Do the same for each cause, working left to right.',
-      'Cite <b>evidence</b> on each cause from its properties. Without it, the cause shows an orange <b>?</b>.',
+      'Cite <b>evidence</b> on each cause from its properties; without it, the badge in its corner is orange. Each cause starts as a <b>hypothesis</b>, <b>H</b>: when the evidence confirms it, set it <b>Confirmed</b>, <b>✓</b> (<kbd>Alt+2</kbd>). <b>✕ Ruled out</b> (<kbd>Alt+3</kbd>) moves a cause the evidence disproves to the causes ruled out.',
       'Where one cause supports several effects, <b>Link cause</b> (<kbd>Alt+L</kbd>) draws the second link.',
       'End each branch with a <b>stop point</b> and its reason. Tick <b>Controllable</b> on causes you can change, and give root causes their <b>type</b>: occurrence, escape point, or systemic.',
       'Rule out what the evidence disproves with <b>Rule out</b>; it moves to the causes ruled out.',

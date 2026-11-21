@@ -106,7 +106,7 @@ function pasteBranchData(data, effectId) {
     const text = key => typeof n[key] === 'string' ? n[key] : '';
     state.nodes.push({...blankNode(kind, text('title')), id: ids.get(old),
       description: text('description'), test: text('test'), notes: text('notes'), evidenceIds: kept,
-      status: n.status in STATUSES ? n.status : 'possible', unverified: n.unverified === true, controllable: n.controllable === true, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true,
+      status: n.unverified === true ? 'possible' : n.status in STATUSES ? n.status : 'possible', controllable: n.controllable === true, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true,
       stopPoint: n.stopPoint && n.stopPoint.reason in STOP_REASONS ? {reason: n.stopPoint.reason, note: typeof n.stopPoint.note === 'string' ? n.stopPoint.note : ''} : null,
       offsetY: old !== data.rootId && Number.isFinite(n.offsetY) ? n.offsetY : 0});
   }
@@ -517,11 +517,11 @@ function gatherLinks(links) {
   state.links.splice(at, 0, ...links);
 }
 // One new group, taking the causes out of any they were in; each cause is an alternative of its own,
-// and unverified until the evidence settles it.
+// and a hypothesis until the evidence settles it.
 function makeAlternatives(ids, effectId) {
   const members = new Set(ids), links = state.links.filter(l => l.effectId === effectId && members.has(l.causeId)), group = uuid();
   gatherLinks(links);
-  for (const l of links) { l.orGroup = group; delete l.scenario; byId(l.causeId).unverified = true; byId(l.causeId).offsetY = 0; }
+  for (const l of links) { l.orGroup = group; delete l.scenario; byId(l.causeId).status = 'possible'; byId(l.causeId).offsetY = 0; }
   tidyOrGroups();
 }
 function leaveAlternatives(effectId, causeId) {
@@ -529,7 +529,7 @@ function leaveAlternatives(effectId, causeId) {
   if (link) { delete link.orGroup; delete link.scenario; }
   tidyOrGroups();
 }
-// A new alternative under the effect: an action and the condition it acted on, both unverified. It
+// A new alternative under the effect: an action and the condition it acted on, both hypotheses. It
 // joins the effect's group of alternatives, the last if it has more than one. With no group yet, the
 // effect's causes become the first alternative, or, with none, a first action and condition are added
 // too. Returns the new action.
@@ -540,7 +540,7 @@ function addScenario(effectId, group = orGroupsOf(effectId).at(-1)) {
     const links = causeLinks(effectId);
     if (links.length) {
       const key = uuid();
-      for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).unverified = true; byId(l.causeId).offsetY = 0; }
+      for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).status = 'possible'; byId(l.causeId).offsetY = 0; }
     } else newScenario(effectId, groupId);
   }
   const action = newScenario(effectId, groupId);
@@ -551,7 +551,7 @@ function addScenario(effectId, group = orGroupsOf(effectId).at(-1)) {
 function newScenario(effectId, groupId) {
   const key = uuid(), made = ['action', 'condition'].map(kind => addCause(effectId, kind));
   for (const n of made) {
-    n.unverified = true;
+    n.status = 'possible';
     Object.assign(state.links.find(l => l.effectId === effectId && l.causeId === n.id), {orGroup: groupId, scenario: key});
   }
   return made[0];
@@ -569,7 +569,7 @@ function joinScenario(ids, effectId) {
   const members = new Set(ids), links = state.links.filter(l => l.effectId === effectId && members.has(l.causeId));
   const existing = links.find(l => l.orGroup)?.orGroup, groupId = existing || uuid(), key = uuid();
   gatherLinks(links);
-  for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).unverified = true; byId(l.causeId).offsetY = 0; }
+  for (const l of links) { l.orGroup = groupId; l.scenario = key; byId(l.causeId).status = 'possible'; byId(l.causeId).offsetY = 0; }
   const action = existing ? null : newScenario(effectId, groupId);
   tidyOrGroups();
   return action;
@@ -596,7 +596,7 @@ function joinSibling(effectId, causeId, siblingId) {
   if (!from?.orGroup || !link || !alternativePlace(effectId, siblingId)) return false;
   from.scenario = scenarioKey(from);
   Object.assign(link, {orGroup: from.orGroup, scenario: from.scenario});
-  byId(causeId).unverified = true;
+  byId(causeId).status = 'possible';
   return true;
 }
 
@@ -611,14 +611,9 @@ function reveal(id) {
 const sameGroup = (a, b) => treeStyle() || a.kind === b.kind;
 
 // ---- Chart style ----
-// Moving an RCA to the other style keeps everything. A cause's status and Apollo's unverified flag
-// are carried across; what the new style still needs shows up as rule issues.
+// Moving an RCA to the other style keeps everything, each cause's status too; what the new style
+// still needs shows up as rule issues.
 function convertStyle(style) {
-  for (const n of state.nodes) {
-    if (!isCause(n)) continue;
-    if (style === 'tree') { if (n.status !== 'ruled-out') n.status = n.unverified || !hasEvidence(n) ? 'possible' : 'confirmed'; }
-    else n.unverified = n.status === 'possible';
-  }
   state.meta.style = style;
 }
 // The rule issues the RCA would have in the other style, without changing it.
@@ -725,8 +720,10 @@ function compareToTimeline(id, phaseId) {
 
 const isCause = n => n.kind !== 'effect';
 const hasEvidence = n => n.evidenceIds.some(evidenceById);
-// The "?" on a cause: in Apollo, unverified or without evidence; in a cause tree, not yet ruled out and without evidence.
-const needsEvidence = n => treeStyle() ? n.status !== 'ruled-out' && !hasEvidence(n) : n.unverified || !hasEvidence(n);
+// A status badge turns orange on a cause not ruled out that has no evidence.
+const needsEvidence = n => n.status !== 'ruled-out' && !hasEvidence(n);
+// Confirmed, and backed by evidence.
+const isVerified = n => n.status === 'confirmed' && hasEvidence(n);
 const isRuledOut = n => treeStyle() && isCause(n) && n.status === 'ruled-out';
 // In a cause tree, the ruled-out causes on the tree; they are listed with the causes ruled out.
 const treeRuledOut = () => state.nodes.filter(isRuledOut);
@@ -757,7 +754,7 @@ function causeIssues() {
       text: 'Ends at a human error: ask why the error was possible (procedure, training, design, workload)'});
     if (ruled && !n.test.trim() && !hasEvidence(n)) issues.push({nodeId: n.id, level: 'warning', code: 'ruled-basis',
       text: 'Ruled out without a reason: write how it was ruled out, or cite the evidence'});
-    if (tree && n.status === 'confirmed' && n.evidenceIds.filter(evidenceById).length === 1) issues.push({nodeId: n.id, level: 'info', code: 'one-evidence',
+    if (n.status === 'confirmed' && n.evidenceIds.filter(evidenceById).length === 1) issues.push({nodeId: n.id, level: 'info', code: 'one-evidence',
       text: 'Confirmed on one evidence item: a second, independent one makes it firm'});
     if (!ruled && !solutionsFor(n.id).length) {
       if (n.stopPoint?.reason === 'solution-found') issues.push({nodeId: n.id, level: 'warning', code: 'no-solution',
@@ -824,15 +821,22 @@ function recordIssues() {
 
 // A cause tree: each confirmed cause needs evidence, each possible cause a test, and each confirmed
 // branch a stop point. Ruled-out causes need nothing more, unless one of their causes is confirmed.
+// In both styles: a confirmed cause needs evidence, and a hypothesis a test.
+function statusIssues(n) {
+  const issues = [];
+  if (n.status === 'confirmed' && !hasEvidence(n)) issues.push({nodeId: n.id, level: 'error', code: 'evidence', text: 'Confirmed without evidence'});
+  // A confirmed cause happened, so its effects did too.
+  const confirmedCause = causesOf(n.id).find(c => c.status === 'confirmed');
+  if (n.status === 'possible') issues.push({nodeId: n.id, level: 'warning', code: 'untested', text: confirmedCause ? `Its cause "${confirmedCause.title}" is confirmed: confirm this too`
+    : hasEvidence(n) ? 'Not confirmed or ruled out yet' : 'Not tested yet: no evidence'});
+  return issues;
+}
 function treeIssues() {
   const issues = [], live = reachable();
   for (const n of state.nodes) {
     if (!live.has(n.id) || !isCause(n)) continue;
-    if (n.status === 'confirmed' && !hasEvidence(n)) issues.push({nodeId: n.id, level: 'error', code: 'evidence', text: 'Confirmed without evidence'});
-    // A confirmed cause happened, so its effects did too.
+    issues.push(...statusIssues(n));
     const confirmedCause = causesOf(n.id).find(c => c.status === 'confirmed');
-    if (n.status === 'possible') issues.push({nodeId: n.id, level: 'warning', code: 'untested', text: confirmedCause ? `Its cause "${confirmedCause.title}" is confirmed: confirm this too`
-      : hasEvidence(n) ? 'Not confirmed or ruled out yet' : 'Not tested yet: no evidence'});
     if (n.status === 'ruled-out' && confirmedCause) issues.push({nodeId: n.id, level: 'error', code: 'contradiction',
       text: `Ruled out, but its cause "${confirmedCause.title}" is confirmed`});
     if (n.status === 'confirmed' && !causesOf(n.id).some(c => c.status !== 'ruled-out') && !n.stopPoint) issues.push({nodeId: n.id, level: 'info', code: 'open-branch',
@@ -848,7 +852,7 @@ function apolloIssues() {
     if (!live.has(n.id)) continue;
     if (n.kind === 'cause') issues.push({nodeId: n.id, level: 'error', code: 'type', text: 'Choose a type: action or condition'});
     if (isCause(n) && n.status === 'ruled-out') issues.push({nodeId: n.id, level: 'error', code: 'ruled',
-      text: 'Ruled out in the cause tree: move it to the causes ruled out (Rule out)'});
+      text: 'Ruled out: in Apollo, move it to the causes ruled out (Rule out)'});
     const causes = causesOf(n.id);
     const isEffect = causes.length > 0 || n.kind === 'effect';
     if (isEffect) {
@@ -860,7 +864,7 @@ function apolloIssues() {
     // Alternatives are settled by ruling out all but one. An alternative is verified when each of its causes is.
     const groups = orGroupsOf(n.id), shared = causeUnits(n.id).filter(u => u.plain).flat();
     for (const group of groups) {
-      const verified = group.scenarios.find(sc => sc.every(c => !needsEvidence(c)));
+      const verified = group.scenarios.find(sc => sc.every(isVerified));
       for (const sc of group.scenarios) {
         for (const c of sc) issues.push({nodeId: c.id, level: 'warning', code: 'alternatives', text: !verified
           ? `One of ${group.scenarios.length} alternatives (OR): test them, and rule out all but one`
@@ -875,8 +879,7 @@ function apolloIssues() {
     }
     if (groups.length > 1) issues.push({nodeId: n.id, level: 'warning', code: 'or-groups',
       text: `${groups.length} groups of alternatives (OR) allow every mix of them: put each action with its condition as one alternative (select them, then Make them one alternative)`});
-    if (isCause(n) && needsEvidence(n)) issues.push({nodeId: n.id, level: 'warning', code: 'evidence',
-      text: n.unverified ? 'Marked unverified' : 'No evidence linked'});
+    if (isCause(n)) issues.push(...statusIssues(n));
     if (isCause(n) && !causes.length && !n.stopPoint) issues.push({nodeId: n.id, level: 'info', code: 'open-branch',
       text: 'Branch ends without a stop point'});
   }

@@ -31,14 +31,14 @@ function renderSelectionProperties(box, ids) {
     </div>
     ${tree ? '' : `<div class="section">
       <div class="panel-title">Alternatives (OR)</div>
-      <p class="note" style="margin-top:0">One explanation caused the effect, but the evidence cannot yet tell which. Make each of them an alternative, or make them together one alternative: an action and the condition it acted on, all needed (AND). Alternatives are unverified until all but one are ruled out.</p>
+      <p class="note" style="margin-top:0">One explanation caused the effect, but the evidence cannot yet tell which. Make each of them an alternative, or make them together one alternative: an action and the condition it acted on, all needed (AND). Alternatives are hypotheses until the evidence confirms one and rules out the others.</p>
       <div class="button-grid">
         <button class="button" id="inspAlternatives" ${orProblem ? 'disabled' : ''} title="Each cause an alternative of its own (Alt+O)">Make them alternatives</button>
         <button class="button" id="inspOneAlternative" ${oneProblem ? 'disabled' : ''} title="All of them one alternative, joined by AND (Alt+Shift+O)">Make them one alternative</button>
       </div>
       ${orProblem || oneProblem ? `<p class="note">${escapeHtml(orProblem || oneProblem)}</p>` : ''}
     </div>`}
-    ${tree && causes.length ? `<div class="section"><div class="panel-title">Status of ${plural(causes.length, 'cause')}</div>
+    ${causes.length ? `<div class="section"><div class="panel-title">Status of ${plural(causes.length, 'cause')}</div>
       <div class="segmented status" role="group" aria-label="Status">${Object.entries(STATUSES).map(([k, st], i) =>
       `<button data-status="${k}" class="${k}" ${pressed(causes.every(c => c.status === k))} title="${st.name} (Alt+${i + 1})">${st.mark} ${st.name}</button>`).join('')}</div></div>` : ''}
     ${causes.length ? `<button class="button danger block" id="inspDelete" style="margin-top:16px">Delete ${plural(causes.length, 'node')} <kbd>Del</kbd></button>` : ''}`;
@@ -137,17 +137,16 @@ function renderNodeProperties(box, n) {
   box.innerHTML = `
     <div class="kind-row"><span class="kind-chip ${nodeLook(n)}">${kindName.toUpperCase()}</span><span class="muted">${about}</span></div>
     ${issues.map(i => `<div class="info ${i.level === 'info' ? '' : i.level === 'error' ? 'error' : 'warn'}">${escapeHtml(i.text)}</div>`).join('')}
-    ${isPrimary ? '' : tree ? `<div class="segmented status" role="group" aria-label="Status">${Object.entries(STATUSES).map(([k, st], i) =>
-      `<button data-status="${k}" class="${k}" ${pressed(n.status === k)} title="${st.name} (Alt+${i + 1})">${st.mark} ${st.name}</button>`).join('')}</div>`
-      : `<div class="segmented" role="group" aria-label="Cause type">
+    ${isPrimary ? '' : `<div class="segmented status" role="group" aria-label="Status">${Object.entries(STATUSES).map(([k, st], i) =>
+      `<button data-status="${k}" class="${k}" ${pressed(n.status === k)} title="${tree || k !== 'ruled-out' ? st.name : 'Rule out: move it to the causes ruled out, with its evidence'} (Alt+${i + 1})">${st.mark} ${st.name}</button>`).join('')}</div>`}
+    ${isPrimary || tree ? '' : `<div class="segmented" role="group" aria-label="Cause type" style="margin-top:8px">
       <button data-kind="action" ${pressed(n.kind === 'action')} title="A momentary cause that happened at a point in time">Action</button>
       <button data-kind="condition" ${pressed(n.kind === 'condition')} title="A cause that existed over time">Condition</button>
     </div>`}
     ${area('Title <span class="muted">required</span>', 'nodeTitle', n.title, 'rows="2" style="min-height:44px"')}
-    ${isPrimary ? '' : area('How it is tested', 'nodeTest', n.test, `rows="2" style="min-height:44px" placeholder="${!tree ? 'The check or test that confirmed it' : {possible: 'The check or test that will confirm it or rule it out', confirmed: 'The check or test that confirmed it', 'ruled-out': 'The check or test that ruled it out'}[n.status]}"`)}
+    ${isPrimary ? '' : area('How it is tested', 'nodeTest', n.test, `rows="2" style="min-height:44px" placeholder="${{possible: 'The check or test that will confirm it or rule it out', confirmed: 'The check or test that confirmed it', 'ruled-out': 'The check or test that ruled it out'}[n.status]}"`)}
     <div class="flags">
-      ${isPrimary ? '' : (tree ? '' : flagBox('nodeUnverified', n.unverified, 'Unverified (?)', 'A candidate cause that evidence has not confirmed yet'))
-        + flagBox('nodeControllable', n.controllable, 'Controllable', 'The organisation can change this cause: a candidate for a solution')}
+      ${isPrimary ? '' : flagBox('nodeControllable', n.controllable, 'Controllable', 'The organisation can change this cause: a candidate for a solution')}
       ${flagBox('nodeStop', !!n.stopPoint, 'Stop point', 'The branch ends here')}
     </div>
     ${isPrimary ? '' : `<label class="field">Root cause type <span class="muted">for 8D</span></label>
@@ -173,7 +172,7 @@ function renderNodeProperties(box, n) {
         <button class="code" data-highlight="${e.id}" title="Highlight every node that cites ${escapeHtml(e.code)}">${escapeHtml(e.code)}</button>
         <div class="body"><span>${escapeHtml(e.description)}</span><small>${escapeHtml([e.type === 'inferred' ? 'Inferred' : 'Sensed', e.collectedBy, e.date].filter(Boolean).join(' · '))}</small></div>
         <button class="unlink" data-unlink="${e.id}" title="Unlink ${escapeHtml(e.code)}; it stays in the evidence log" aria-label="Unlink ${escapeHtml(e.code)}">×</button>
-      </div>`).join('') : isCause(n) ? `<p class="empty-note">No evidence linked yet. ${tree ? 'A confirmed cause needs evidence.' : 'Every cause needs evidence.'}</p>` : ''}
+      </div>`).join('') : isCause(n) ? `<p class="empty-note">No evidence linked yet. A confirmed cause needs evidence.</p>` : ''}
       <div class="combo">
         <label class="field" for="evidenceSearch" style="margin-top:4px">Link or add evidence</label>
         <input class="text" id="evidenceSearch" role="combobox" aria-expanded="false" aria-controls="evidenceOptions" aria-autocomplete="list" autocomplete="off" placeholder="Type a code, a word, or new evidence">
@@ -244,7 +243,6 @@ function renderNodeProperties(box, n) {
     render(); persist();
   });
   const flag = (id, apply) => { if ($(id)) $(id).onchange = e => { apply(e.target.checked); render(); persist(); }; };
-  flag('nodeUnverified', on => { n.unverified = on; });
   flag('nodeControllable', on => { n.controllable = on; });
   flag('nodeStop', on => { n.stopPoint = on ? {reason: 'solution-found', note: ''} : null; });
   if ($('nodeStopReason')) $('nodeStopReason').onchange = e => { n.stopPoint.reason = e.target.value; render(); persist(); };
@@ -322,7 +320,7 @@ const NEEDS = {
   type: n => `${plural(n, 'cause')} without a type: choose action or condition`,
   'causal-set': n => `${plural(n, 'effect')} missing an action or a condition`,
   ruled: n => `${plural(n, 'ruled-out cause')} to move to the causes ruled out`,
-  evidence: (n, style) => style === 'tree' ? `${plural(n, 'confirmed cause')} without evidence` : `${plural(n, 'cause')} without evidence, or unverified`,
+  evidence: n => `${plural(n, 'confirmed cause')} without evidence`,
   untested: n => `${plural(n, 'hypothesis', 'hypotheses')} still to test`,
   'open-branch': n => `${plural(n, 'branch', 'branches')} without a stop point`,
   'human-error': n => `${plural(n, 'cause')} ending at a human error`,
@@ -344,8 +342,8 @@ function askSwitchStyle(style) {
   const name = CHART_STYLES[style].name;
   openDialog(`<h2>Switch to ${style === 'tree' ? 'a cause tree' : 'Apollo'}?</h2>
     <p>${style === 'tree'
-      ? 'Nothing is lost. Each cause backed by evidence becomes <b>confirmed</b>; one without evidence, or unverified, becomes a <b>hypothesis</b>. Actions and conditions keep their type, for a move back.'
-      : 'Nothing is lost. <b>Hypotheses</b> become unverified (?). Causes made in the tree have no type yet, and each effect needs an action and a condition.'}</p>
+      ? 'Nothing is lost. Each cause keeps its status: hypothesis, confirmed, or ruled out. Actions and conditions keep their type, for a move back.'
+      : 'Nothing is lost. Each cause keeps its status. Causes made in the tree have no type yet, each effect needs an action and a condition, and causes ruled out on the tree move to the causes ruled out.'}</p>
     <div class="sub">Still needed after the switch</div>
     ${groups.size ? `<ul class="needs">${[...groups].map(([code, g]) => `<li class="need-${g.level}">${NEEDS[code]?.(g.n, style) ?? plural(g.n, 'issue')}</li>`).join('')}</ul>
       <p class="note">Each one shows in the issues list, and is outlined on the chart, so you can work through them.</p>`

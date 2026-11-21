@@ -128,8 +128,12 @@ def run_tests(b):
     def issue_outlines():
         return b.js("return document.querySelectorAll('#chart rect[stroke-dasharray]').length")
 
-    def question_marks():
-        return b.js("return [...document.querySelectorAll('#chart text')].filter(t=>t.textContent==='?').length")
+    def bare_badges():
+        """Status badges turned orange: causes not ruled out that have no evidence."""
+        return b.js("return [...document.querySelectorAll('#chart .status-badge title')].filter(t=>t.textContent.endsWith('no evidence linked')).length")
+
+    def badges(mark):
+        return b.js("return [...document.querySelectorAll('#chart .status-badge text')].filter(t=>t.textContent===arguments[0]).length", [mark])
 
     open_app(clear=True)
     assert b.js("return document.querySelectorAll('#chart .node').length") == 1, 'a new RCA shows the primary effect'
@@ -149,7 +153,8 @@ def run_tests(b):
     assert len(boxes()) == 16
     # "Product close to its vapour pressure" has a condition but no action.
     assert issue_outlines() == 1, 'one effect lacks an action'
-    assert question_marks() == 2, 'two causes without evidence'
+    assert bare_badges() == 2, 'two causes without evidence'
+    assert badges('H') == 2 and badges('✓') == 13 and badges('?') == 0, 'in Apollo too, causes have a status badge: confirmed with evidence, the others hypotheses'
     print('PASS: example loads with its rule warnings', flush=True)
 
     # ---- Layout ----
@@ -1708,7 +1713,8 @@ def run_tests(b):
     assert rca()['meta']['style'] == 'tree', 'nothing changes before the switch is confirmed'
     b.js('document.querySelector("#dialog [data-choice=apollo]").click();return true')
     assert rca()['meta']['style'] == 'apollo' and not b.js('return document.getElementById("issuesList").hidden'), 'the issues to correct are listed'
-    assert node('Shaft moves')['unverified'] is True and node('Faces damaged')['unverified'] is False, 'possible causes become unverified'
+    assert node('Shaft moves')['status'] == 'possible' and node('Faces damaged')['status'] == 'confirmed', 'each cause keeps its status'
+    assert 'unverified' not in node('Shaft moves'), 'there is no unverified flag any more'
     select('Shaft moves')
     b.js('document.querySelector("#properties [data-kind=condition]").click();return true')
     assert node('Shaft moves')['kind'] == 'condition'
@@ -1717,11 +1723,11 @@ def run_tests(b):
     click('undo'); click('undo'); click('undo')
     assert rca()['meta']['style'] == 'tree', 'the switch is one undo step'
 
-    # The example as a cause tree: causes with evidence are confirmed.
+    # The example as a cause tree: each cause keeps its status; those with evidence are confirmed.
     click('loadExample')
     b.js('document.querySelector("input[name=chartStyle][value=tree]").click();document.querySelector("#dialog [data-choice=tree]").click();return true')
     causes = [n for n in rca()['nodes'] if n['kind'] != 'effect']
-    assert all(n['status'] == ('confirmed' if n['evidenceIds'] and not n['unverified'] else 'possible') for n in causes)
+    assert all(n['status'] == ('confirmed' if n['evidenceIds'] else 'possible') for n in causes)
     assert sum(n['status'] == 'possible' for n in causes) == 2
 
     # Confirming a cause confirms the possible effects it leads to; a ruled-out one stops the way.
@@ -1902,7 +1908,7 @@ def run_tests(b):
     key('o', alt=True)
     groups = {l.get('orGroup') for l in rca()['links'] if l['effectId'] == node_id('Seal leaks') and l['causeId'] != node_id('Hot product')}
     assert len(groups) == 1 and None not in groups, 'the two causes share one group'
-    assert node('Dry running')['unverified'] and node('Wrong installation')['unverified'], 'alternatives are unverified'
+    assert node('Dry running')['status'] == node('Wrong installation')['status'] == 'possible', 'alternatives are hypotheses'
     assert or_pills() == 1 and b.js("return document.querySelectorAll('#chart .junction:not(.or)').length") == 1, 'one OR, and the AND with the condition'
     check_layout()
     assert not any('Needs' in t for t in issue_texts()), 'a group of actions counts as the action'
@@ -1945,7 +1951,28 @@ def run_tests(b):
     click('undo')
     assert rca()['links'] == grouped['links'], 'regrouping is one undo step'
     load(before_or)
-    assert or_pills() == 0 and node('Dry running')['unverified'] is False
+    assert or_pills() == 0 and node('Dry running')['status'] == 'possible'
+    # An Apollo cause has a status, as in a cause tree: Alt+2 confirms, Alt+1 makes it a hypothesis again,
+    # and Alt+3 rules it out, to the causes ruled out.
+    assert b.js("return document.querySelectorAll('#chart .status-badge').length") == 3 and badges('?') == 0
+    select('Hot product'); key('2', alt=True)
+    assert node('Hot product')['status'] == 'confirmed' and 'Confirmed without evidence' in issue_texts()
+    assert 'CONDITION' in b.js("return document.querySelector(`#chart .node[data-id='${arguments[0]}']`).textContent", [node_id('Hot product')]), 'the kind label stays beside the badge'
+    key('1', alt=True)
+    assert node('Hot product')['status'] == 'possible' and 'Not tested yet: no evidence' in issue_texts()
+    assert 'nodeUnverified' not in b.js("return document.getElementById('properties').innerHTML"), 'no unverified box'
+    key('3', alt=True)
+    assert [r['cause'] for r in rca()['ruledOut']] == ['Hot product'] and 'Hot product' not in [n['title'] for n in rca()['nodes']], 'ruled out moves it off the chart'
+    click('undo')
+    assert node('Hot product')['status'] == 'possible' and not rca()['ruledOut']
+    # Files from before v1.25: unverified, or without evidence, is a hypothesis; with evidence, confirmed.
+    old = rca()
+    old['evidence'] = [{'id': 'f3c1d2a4-0000-4000-8000-000000000009', 'code': 'E1', 'description': 'Faces heat-checked', 'type': 'sensed', 'source': '', 'collectedBy': '', 'date': '2026-11-01'}]
+    for n in old['nodes']:
+        if n['kind'] != 'effect': n.update(status='possible', unverified=n['title'] == 'Wrong installation', evidenceIds=[] if n['title'] == 'Hot product' else [old['evidence'][0]['id']])
+    load(old)
+    assert [node(t)['status'] for t in ('Dry running', 'Wrong installation', 'Hot product')] == ['confirmed', 'possible', 'possible']
+    assert all('unverified' not in n for n in rca()['nodes']), 'the flag is dropped'
     load(open_before)
     print('PASS: alternatives (OR) in Apollo: grouping, drawing, rules, settling, and files', flush=True)
 
@@ -1973,7 +2000,7 @@ def run_tests(b):
     for l, title in zip(links, [t for pair in pairs for t in pair]):
         select(next(n['title'] for n in rca()['nodes'] if n['id'] == l['causeId'])); set_title(title)
     assert alternatives_in_file('Faces damaged') == [set(pairs[1]), set(pairs[0])] or alternatives_in_file('Faces damaged') == [set(pairs[0]), set(pairs[1])]
-    assert all(node(t)['unverified'] for pair in pairs for t in pair), 'the alternatives are unverified'
+    assert all(node(t)['status'] == 'possible' for pair in pairs for t in pair), 'the alternatives are hypotheses'
     assert or_pills() == 1 and scenario_ands() == 2 and b.js("return document.querySelectorAll('#chart .junction:not(.or):not(.scenario)').length") == 0, 'OR, then an AND for each alternative'
     check_layout()
     texts = issue_texts()
@@ -2000,7 +2027,7 @@ def run_tests(b):
     proven = rca()
     proven['evidence'] = [{'id': 'f3c1d2a4-0000-4000-8000-000000000001', 'code': 'E1', 'description': 'Vent valve found closed; seal chamber high point on the drawing', 'type': 'sensed', 'source': '', 'collectedBy': '', 'date': '2026-11-05'}]
     for n in proven['nodes']:
-        if n['title'] in pairs[0]: n.update(unverified=False, evidenceIds=['f3c1d2a4-0000-4000-8000-000000000001'])
+        if n['title'] in pairs[0]: n.update(status='confirmed', evidenceIds=['f3c1d2a4-0000-4000-8000-000000000001'])
     load(proven)
     assert 'Verified: rule out its alternatives (Keep this one)' in issue_texts()
     assert 'Its alternative "Pump started without venting + Seal chamber is the high point" is verified: rule this one out' in issue_texts()
@@ -2089,7 +2116,7 @@ def run_tests(b):
         ids = {t: f'00000000-0000-4000-8000-{i:012d}' for i, t in enumerate(titles)}
         causes = {c for _, c in links} | set(roots[1:])
         project['nodes'] = [{'id': ids[t], 'kind': ('condition' if i % 2 else 'action') if t in causes else 'effect', 'title': t,
-                             'description': '', 'evidenceIds': [], 'status': 'possible', 'test': '', 'unverified': False,
+                             'description': '', 'evidenceIds': [], 'status': 'possible', 'test': '',
                              'controllable': False, 'stopPoint': None, 'notes': ''} for i, t in enumerate(titles)]
         project['links'] = [{'id': f'00000000-0000-4000-9000-{i:012d}', 'effectId': ids[e], 'causeId': ids[c]} for i, (e, c) in enumerate(links)]
         project['problem']['primaryEffectId'] = ids[titles[0]]

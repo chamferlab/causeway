@@ -20,7 +20,7 @@ const CHART_STYLES = {
   apollo: {name: 'Apollo', about: 'Each effect has at least one action and one condition, all needed (AND).'},
   tree: {name: 'Cause tree', about: 'Each effect has its possible causes, any of which may explain it. Test each hypothesis until it is confirmed or ruled out.'},
 };
-// A cause's status in a cause tree.
+// A cause's status, in both styles. In Apollo, a ruled-out cause moves to the causes ruled out.
 const STATUSES = {
   possible: {name: 'Hypothesis', label: 'HYPOTHESIS', mark: 'H'},
   confirmed: {name: 'Confirmed', label: '✓ CONFIRMED', mark: '✓'},

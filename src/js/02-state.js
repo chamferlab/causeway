@@ -21,12 +21,12 @@ function uuid() {
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
-// status is used in a cause tree; test, how the cause is or was tested, in both styles. causeType: a
+// status, in both styles: a hypothesis, confirmed, or ruled out (see STATUSES); test, how the cause is or was tested, in both styles. causeType: a
 // key of CAUSE_TYPES, or ''. summary: drawn as the summary of its effects (see summariseCauses). offsetY: how far
 // the node is moved down by hand (negative: up) from where the layout puts it.
 const blankNode = (kind, title) => ({
   id: uuid(), kind, title, description: '', evidenceIds: [], status: 'possible', test: '',
-  unverified: false, controllable: false, causeType: '', summary: false, stopPoint: null, notes: '', offsetY: 0,
+  controllable: false, causeType: '', summary: false, stopPoint: null, notes: '', offsetY: 0,
 });
 
 const blankSignoff = () => Object.fromEntries(Object.keys(SIGNOFF_ROLES).map(k => [k, {name: '', date: ''}]));

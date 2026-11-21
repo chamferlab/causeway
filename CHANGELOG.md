@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.25 — 2026-11-21
+
+In Apollo, causes have the same status as in a cause tree.
+
+- Each Apollo cause has a **status** and the badge in its corner, beside its ACTION or CONDITION label: **H**, a hypothesis (each new cause), **✓**, confirmed, or **✕**, ruled out. Set it in its properties, or with **Alt+1**, **Alt+2**, **Alt+3**, for one cause or several. The badge is orange while the cause has no evidence. The orange **?** and the **Unverified** box are gone.
+- Confirming a cause confirms the effects it leads to, as in a cause tree.
+- **✕ Ruled out** in Apollo moves the cause to **Causes ruled out**, with its evidence and test, as **Rule out** does: on an AND chart every cause was needed, so a ruled-out one does not stay on it.
+- The same issues in both styles: a confirmed cause without evidence (error), a hypothesis not tested yet (warning), and a confirmed cause on one evidence item (note).
+- An alternative (OR) is verified when each of its causes is confirmed and has evidence. New alternatives are hypotheses.
+- Switching style keeps each cause's status.
+- Files from before v1.25 open with each Apollo cause backed by evidence and not unverified confirmed, and the others hypotheses. Files no longer have the `unverified` key.
+
 ## v1.24 — 2026-11-05
 
 In Apollo, an OR picks between whole explanations.

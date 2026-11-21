@@ -34,7 +34,7 @@ Each has a guide: what the method is, when to use it, how to fill it in step by 
 | Light box with a teal border | **Condition**: a cause that existed over time |
 | **AND** on a connector | The causes joined there were all needed |
 | Dashed **OR** on a connector | Alternatives: one of the explanations joined there was needed, and the evidence must still settle which; an alternative of several causes has its own **AND** |
-| Orange **?** | A cause with no evidence linked, or marked as an unverified candidate |
+| **H**, **✓** badge | The cause's status: a hypothesis still to test, or confirmed (see below); orange while it has no evidence |
 | Dashed orange outline | An effect that lacks an action or a condition cause |
 | Double bar and **STOP** | A stop point |
 | **CONTROLLABLE** | A cause the organisation can change |
@@ -50,6 +50,8 @@ Choose the style when you start an RCA with **New**; the RCA properties (click t
 - **+ Cause** (**Insert** or **Alt+A**) adds a possible cause. A cause has no action or condition type.
 - Each cause has a **status**, set in its properties or with **Alt+1**, **Alt+2**, **Alt+3**, and shown by the badge in its corner: **Hypothesis**, **H** (white, dashed outline: still to test), **Confirmed**, **✓** (solid teal; the path to it from the effect is drawn bold), or **Ruled out**, a red **✕** (grey, marked RULED OUT on its top line, with a dashed link; the title is not struck through, so it stays readable). The badge is orange while a hypothesis or a confirmed cause has no evidence. A ruled-out cause stays on the tree, so the chart shows what was eliminated; **Rule out** sets the status. The ruled-out causes are listed under **Causes ruled out** and in the report.
 - A confirmed cause happened, so the effects it leads to did too: confirming a cause also confirms the possible effects between it and the primary effect, in the same undo step. A ruled-out effect on the way is left as it is. Making a confirmed cause a hypothesis again, or ruling it out, takes back what it confirmed: each effect on the way goes back to a hypothesis, unless another of its causes is confirmed or it has evidence of its own.
+**Apollo.** A cause has the same **status** and badge as in a cause tree, beside its ACTION or CONDITION label: **H**, a hypothesis (each new cause), **✓**, confirmed, set in its properties or with **Alt+1**, **Alt+2**. The badge is orange while the cause has no evidence. Confirming a cause confirms the effects it leads to, as in a cause tree. **✕ Ruled out** (**Alt+3**), or **Rule out**, moves the cause to **Causes ruled out**, with its evidence and test, and deletes the causes that only it supports: on an Apollo chart every cause joined by AND was needed, so a ruled-out one does not stay on it. The issues are the same as in a cause tree: a confirmed cause without evidence (error) and a hypothesis not tested yet (warning). Files from before v1.25, which marked a cause unverified (**?**), open with each cause backed by evidence and not unverified confirmed, and the others hypotheses.
+
 **More than one problem.** One investigation can address two (or more) problems, for example two failures in one sequence of events. **+ Problem** in the edit bar, **+ Add another problem** in the RCA properties, or the same on **Problem definition** adds one. Each problem has its own primary effect and tree (drawn below the first, in either chart style), its own What, When, and Where on **Problem definition**, and its own **Is / Is Not**, picked with the problem tabs at the top of that page, testing only the causes in its own tree. The sequence of events, evidence, team, solutions, actions, and sign-off are shared. Reports give each problem its statement and Is / Is Not. Remove a further problem on **Problem definition**, or delete its primary effect on the chart; the first one stays.
 
 - **How it is tested**, in each cause's properties (in both styles): the check or test that will confirm it or rule it out, or that did.
@@ -57,8 +59,9 @@ Choose the style when you start an RCA with **New**; the RCA properties (click t
 
 **Switching.** Choosing the other style shows what that style will still need, before anything changes, for example *4 causes without a type*, *3 effects missing an action or a condition*, *1 ruled-out cause to move to the causes ruled out*. Switch, and each shows in the issues list, which opens, and is outlined on the chart, so you can work through them. Nothing is lost, and the switch is one undo step:
 
-- To a cause tree: a cause backed by evidence, and not unverified, becomes confirmed; the others become hypotheses. Actions and conditions keep their type for a move back.
-- To Apollo: hypotheses become unverified (?). Causes made in the tree ask for a type (choose **Action** or **Condition** in their properties), each effect needs an action and a condition, and each ruled-out cause asks to be moved to the causes ruled out with **Rule out**, which takes its evidence and test along.
+- Each cause keeps its status, in both directions.
+- To a cause tree: actions and conditions keep their type for a move back.
+- To Apollo: causes made in the tree ask for a type (choose **Action** or **Condition** in their properties), each effect needs an action and a condition, and each ruled-out cause asks to be moved to the causes ruled out with **Rule out**, which takes its evidence and test along.
 
 In a cause tree, the 5 Whys, the fishbone, and the sequence of events add causes without a type.
 
@@ -87,7 +90,7 @@ One cause can support more than one effect. To chart that:
 
 - **Summary** (in the edit bar, or **Alt+G**): when several causes at the end of their branches may come from one deeper cause, a new cause shared by all of them goes to their right, drawn with a brace across them. Its title is ready to type, and it is tested like any other cause: confirming it confirms the causes it summarises. The causes must share an effect and have no causes of their own; they are put next to each other.
 - In Apollo, **Make them alternatives** (**Alt+O**) or **Make them one alternative** (**Alt+Shift+O**): see below.
-- In a cause tree, set the **status** of them all (**Alt+1**, **Alt+2**, **Alt+3**).
+- Set the **status** of them all (**Alt+1**, **Alt+2**, **Alt+3**); in Apollo, **Alt+3** moves them to the causes ruled out.
 - **Delete** them all (**Del**), with the causes that only they support.
 
 A summary stays drawn with its brace while it is the only cause of its causes and they are neighbours under one effect. Once one of them gets another cause, it is drawn as a shared cause, with dashed links. To remove a summary, delete it. Summaries in XMind maps come in as summaries.
@@ -112,10 +115,10 @@ Put the OR between whole explanations, not between loose actions and loose condi
 - Select causes of one effect (drag a box, or Ctrl+click) and choose **Make them one alternative** (**Alt+Shift+O**) to make them together one alternative. If they were not alternatives yet, a second alternative is added to name.
 - **Make them alternatives** (**Alt+O**) makes each selected cause an alternative of its own: fine when each is a whole explanation with the effect's other causes, for example two actions that would each explain the effect with one shared condition.
 - **Enter** beside a cause of an alternative adds another cause to that alternative. **Part of**, in a cause's properties, moves it to another alternative of its group, or to one of its own.
-- The alternatives are drawn on their own bracket, marked with a dashed **OR**; an alternative of several causes has its own **AND**, and the columns of the chart are then a little further apart. The group and the effect's other causes, which every alternative needs, are joined by AND. New alternatives are marked unverified (**?**).
+- The alternatives are drawn on their own bracket, marked with a dashed **OR**; an alternative of several causes has its own **AND**, and the columns of the chart are then a little further apart. The group and the effect's other causes, which every alternative needs, are joined by AND. The causes of new alternatives are hypotheses (**H**).
 - For the rule that an effect needs an action and a condition, a group counts as an action only when each of its alternatives has one, and as a condition only when each has one.
 - An alternative that, with the effect's other causes, has no action or no condition says so: *This alternative has no condition of its own*. An effect with two or more groups of alternatives is flagged too: pair each action with its condition, one alternative at a time, with **Make them one alternative**, and the groups merge into one.
-- Each cause of an alternative shows the issue *One of N alternatives (OR): test them, and rule out all but one*. An alternative is verified when each of its causes is (evidence, and not unverified); then the others ask to be ruled out.
+- Each cause of an alternative shows the issue *One of N alternatives (OR): test them, and rule out all but one*. An alternative is verified when each of its causes is confirmed (**✓**) and has evidence; then the others ask to be ruled out.
 - To settle the group, select a cause of the alternative the evidence confirms and choose **Keep this one** in its properties: the causes of the other alternatives move to the causes ruled out, with their evidence and test. **Rule out** on one cause works as usual; a group with one alternative left is no longer a group.
 - **Alt+O** on one alternative's cause, or **Not an alternative**, takes it out of its group: it was needed, with all of them.
 - An RCA cannot be **closed** while a group is not settled, and the 8D report says so under *Not ready to close*. A root cause in an open group is listed with its alternatives, *One of: … (being tested)*.
@@ -179,7 +182,7 @@ Select a cause. Its **Evidence** section lists the items it cites, each with its
 - To log something new, type what was seen or measured and choose **+ New**. It goes into the evidence log with the next free code and is cited by the cause. It is recorded as sensed, collected today; change its type, source, collector, and date in the evidence log.
 - **×** unlinks an item. It stays in the evidence log.
 
-The "?" marker goes away once a cause cites at least one item and is not marked unverified. Codes are never reused: after E11 is deleted, the next item is still E12. (Undoing the addition of E11 does free the code.) On the chart, codes show as pills under the title; when they do not fit, the last pill counts the rest (`+3`).
+The status badge of a cause is orange until it cites at least one item. Codes are never reused: after E11 is deleted, the next item is still E12. (Undoing the addition of E11 does free the code.) On the chart, codes show as pills under the title; when they do not fit, the last pill counts the rest (`+3`).
 
 ## 5 Whys
 
@@ -271,7 +274,7 @@ Besides each chart style's rules, Causeway checks what good RCA practice asks fo
 |---|---|
 | A cause that ends at a human error ("operator error", "did not follow the procedure"): ask why the error was possible | Warning |
 | A cause ruled out without a reason: no test written and no evidence cited, on the tree or in **Causes ruled out** | Warning |
-| A confirmed cause backed by only one evidence item (cause tree) | Note |
+| A confirmed cause backed by only one evidence item | Note |
 | A stop point that says a solution was found, while no solution attacks the cause | Warning |
 | A controllable cause that no solution attacks yet | Note |
 | A solution that attacks no cause, or one to implement with no action in the plan | Warning |
@@ -297,7 +300,7 @@ With a node selected and no field focused:
 | **Tab**, **Insert**, or **Alt+A** | Add an action cause of the selected node; in a cause tree, a cause. The new cause is selected: type to name it, or press Tab again to add its own cause |
 | **Shift+Tab**, **Shift+Insert**, or **Alt+C** | Add a condition cause (Apollo) |
 | **Enter** | Add a sibling: another cause of the same effect, of the same kind, just below the selected one |
-| **Alt+1** **Alt+2** **Alt+3** | Cause tree: set the status to hypothesis, confirmed, or ruled out |
+| **Alt+1** **Alt+2** **Alt+3** | Set the status to hypothesis, confirmed, or ruled out (in Apollo, ruled out moves the cause to the causes ruled out) |
 | **F2** | Edit the title, keeping it |
 | **←** | Select the effect |
 | **→** | Select a cause; on a collapsed node, expand it |
@@ -400,7 +403,7 @@ The file is JSON with `"type": "causeway"` and `"schemaVersion": 1`. Files saved
 | `meta` | `rcaNumber`, `equipmentTag`, `sealType`, `style`: `apollo` \| `tree` (files without it are Apollo), `leadId` (a team member's id), `team` [{`id`, `name`, `role`}], `dates` {`opened`, `eventDate`, `closed`}, `status`: `open` \| `root-cause` \| `actions` \| `closed`, `customerRef`, `revision`, `signoff` {`prepared`, `reviewed`, `approved`: {`name`, `date`}} |
 | `equipment` | The equipment and duty record: an object of text fields, each optional: `machine`, `machineModel`, `sealModel`, `arrangement`, `sealPlans`, `faces`, `elastomers`, `product`, `specificGravity`, `viscosity`, `vapourPressure`, `temperature`, `suction`, `discharge`, `chamber`, `speed`, `flowRate`, `operation`, `flushFlow`, `flushTemp`, `flushPressure`, `barrierFluid`, `barrierPressure`, `reservoir`, `cooling`, `runout`, `endFloat`, `alignment`, `vibration`, `bearings`, `installed`, `failed` (`YYYY-MM-DD`), `firstLeak`, `leakRate`, `detectedBy`, `previous`, `changes`, `preserved`, `decontaminated`, `photos`, `asFound`. Other keys are dropped. |
 | `problem` | `primaryEffectId`, `when`, `where`, `readAcross`, `significance` {`safety`, `environment`, `productionCost`, `reliability`}. The "what" is the primary effect node's title. |
-| `nodes` | {`id`, `kind`: `effect` \| `action` \| `condition` \| `cause` (no type yet: made in a cause tree), `title`, `description`, `evidenceIds`, `status`: `possible` (a hypothesis) \| `confirmed` \| `ruled-out` (used in a cause tree), `test` (how it is tested), `unverified`, `controllable`, `causeType`: `occurrence` \| `escape` \| `systemic` \| `""` (the root cause type), `stopPoint`: null or {`reason`, `note`}, `notes`, `offsetY`: how far it is moved down by hand (negative: up) from where the layout places it, in chart units (pixels at 100 %)} |
+| `nodes` | {`id`, `kind`: `effect` \| `action` \| `condition` \| `cause` (no type yet: made in a cause tree), `title`, `description`, `evidenceIds`, `status`: `possible` (a hypothesis) \| `confirmed` \| `ruled-out` (in both styles; in Apollo a ruled-out cause moves to `ruledOut`), `test` (how it is tested), `controllable`, `causeType`: `occurrence` \| `escape` \| `systemic` \| `""` (the root cause type), `stopPoint`: null or {`reason`, `note`}, `notes`, `offsetY`: how far it is moved down by hand (negative: up) from where the layout places it, in chart units (pixels at 100 %)} |
 | `links` | {`id`, `effectId`, `causeId`}: the cause supports the effect. Links form a directed acyclic graph rooted at the primary effect. |
 | `evidence` | {`id`, `code` (`E1`, `E2`, …, never renumbered), `description`, `type`: `sensed` \| `inferred`, `source`, `collectedBy`, `date`} |
 | `ruledOut` | {`id`, `cause`, `kind`: `action` \| `condition` \| `""`, `test`, `evidenceIds`, `status`: `testing` \| `ruled-out`} |

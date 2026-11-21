@@ -212,7 +212,7 @@ const GUIDES = {
       'Cite it: on a cause in the chart, a step in the 5 Whys, an event, or a ruled-out cause. <b>Show</b> highlights the causes that cite it.',
     ],
     tips: [
-      'A cause with no evidence is an opinion. The chart flags it with an orange <b>?</b>.',
+      'A cause with no evidence is an opinion. The chart turns its status badge orange.',
       'A cause confirmed on a single item is weak: a second, independent item makes it firm.',
       'Opinions and statements of what “always” happens are not evidence; logs, measurements, photos, and parts are.',
     ],
@@ -315,7 +315,7 @@ const GUIDES = {
     steps: [
       'Select the primary effect and ask: what action, and what condition, were both needed for it? <b>+ Action</b> (<kbd>Tab</kbd>) and <b>+ Condition</b> (<kbd>Shift+Tab</kbd>) add them; <kbd>Enter</kbd> adds another beside the selected one. Type to name the new cause.',
       'Do the same for each cause, working left to right.',
-      'Cite <b>evidence</b> on each cause from its properties. Without it, the cause shows an orange <b>?</b>.',
+      'Cite <b>evidence</b> on each cause from its properties; without it, the badge in its corner is orange. Each cause starts as a <b>hypothesis</b>, <b>H</b>: when the evidence confirms it, set it <b>Confirmed</b>, <b>✓</b> (<kbd>Alt+2</kbd>). <b>✕ Ruled out</b> (<kbd>Alt+3</kbd>) moves a cause the evidence disproves to the causes ruled out.',
       'Where one cause supports several effects, <b>Link cause</b> (<kbd>Alt+L</kbd>) draws the second link.',
       'End each branch with a <b>stop point</b> and its reason. Tick <b>Controllable</b> on causes you can change, and give root causes their <b>type</b>: occurrence, escape point, or systemic.',
       'Rule out what the evidence disproves with <b>Rule out</b>; it moves to the causes ruled out.',

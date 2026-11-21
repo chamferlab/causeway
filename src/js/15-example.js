@@ -25,6 +25,8 @@ function exampleRca() {
 
   const node = (key, kind, title, opts = {}) => {
     const n = {...blankNode(kind, title), ...opts, evidenceIds: (opts.evidence || []).map(code => ev[code])};
+    // A cause backed by evidence is confirmed; one without is a hypothesis still.
+    if (kind !== 'effect' && n.evidenceIds.length) n.status = 'confirmed';
     delete n.evidence;
     s.nodes.push(n); ids[key] = n.id;
   };

@@ -43,13 +43,15 @@ function nodeFoot(n, hidden) {
 }
 const hasFoot = f => f.codes.length || f.controllable || f.stop || f.hidden;
 
-// In a cause tree a cause has no kind label: its status badge in the corner says it. The label line
-// stays for its root cause type, when it has one, and says RULED OUT on a ruled-out cause.
-const statusBadge = n => treeStyle() && isCause(n);
-const kindLine = n => statusBadge(n) && !n.causeType && n.status !== 'ruled-out' ? 0 : KIND_LINE;
+// A cause has a status badge in the corner, in both styles. In a cause tree it has no kind label: the
+// badge says it. The label line stays for its root cause type, when it has one, and says RULED OUT on a
+// ruled-out cause. In Apollo the label line says action or condition, beside the badge.
+const statusBadge = n => isCause(n);
+const treeBadge = n => treeStyle() && isCause(n);
+const kindLine = n => treeBadge(n) && !n.causeType && n.status !== 'ruled-out' ? 0 : KIND_LINE;
 
 function nodeSize(n, hidden) {
-  const lines = wrapText(n.title.trim() || 'Untitled', NODE_W - 2 * NODE_PAD_X - (statusBadge(n) ? BADGE_ROOM : 0), TITLE_SIZE, 600);
+  const lines = wrapText(n.title.trim() || 'Untitled', NODE_W - 2 * NODE_PAD_X - (treeBadge(n) ? BADGE_ROOM : 0), TITLE_SIZE, 600);
   const foot = nodeFoot(n, hidden);
   const h = NODE_PAD_Y * 2 + kindLine(n) + lines.length * TITLE_LINE + (hasFoot(foot) ? FOOT_LINE : 0);
   return {w: NODE_W, h, lines, foot};

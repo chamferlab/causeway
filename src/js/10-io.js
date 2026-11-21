@@ -44,10 +44,17 @@ function normalizeProject(p) {
     problem: {...blank.problem, ...p.problem, significance: {...blank.problem.significance, ...p.problem?.significance}},
   };
   for (const key of ['evidence', 'ruledOut', 'solutions', 'actions']) s[key] = Array.isArray(p[key]) ? p[key] : [];
-  s.nodes = p.nodes.filter(n => n?.id).map(n => ({...blankNode(n.kind in KINDS ? n.kind : 'condition', ''), ...n,
-    kind: n.kind in KINDS ? n.kind : 'condition', status: n.status in STATUSES ? n.status : 'possible', test: typeof n.test === 'string' ? n.test : '',
-    offsetY: Number.isFinite(n.offsetY) ? n.offsetY : 0, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true,
-    evidenceIds: Array.isArray(n.evidenceIds) ? n.evidenceIds : []}));
+  // Before v1.25 an Apollo cause had no status, only an unverified flag (?): one unverified, or without
+  // evidence, is a hypothesis; one backed by evidence is confirmed.
+  const evidenceIds = new Set(s.evidence.map(e => e?.id)), oldApollo = n => s.meta.style === 'apollo' && typeof n.unverified === 'boolean' && n.status !== 'ruled-out';
+  s.nodes = p.nodes.filter(n => n?.id).map(n => {
+    const ids = Array.isArray(n.evidenceIds) ? n.evidenceIds : [];
+    const {unverified, ...rest} = {...blankNode(n.kind in KINDS ? n.kind : 'condition', ''), ...n,
+      kind: n.kind in KINDS ? n.kind : 'condition', test: typeof n.test === 'string' ? n.test : '',
+      status: oldApollo(n) ? (n.unverified || !ids.some(id => evidenceIds.has(id)) ? 'possible' : 'confirmed') : n.status in STATUSES ? n.status : 'possible',
+      offsetY: Number.isFinite(n.offsetY) ? n.offsetY : 0, causeType: n.causeType in CAUSE_TYPES ? n.causeType : '', summary: n.summary === true, evidenceIds: ids};
+    return rest;
+  });
   if (!s.nodes.some(n => n.id === s.problem.primaryEffectId)) throw Error('The primary effect is missing.');
   // Further problems: each with a primary effect that is on the chart, is no cause, and is not taken.
   const causeIds = new Set(s.links.map(l => l?.causeId)), taken = new Set([s.problem.primaryEffectId]);

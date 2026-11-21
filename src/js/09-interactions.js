@@ -217,7 +217,7 @@ window.addEventListener('keydown', e => {
     const code = e.code.replace(/^(Key|Digit)/, '').toLowerCase();
     // Alt+A adds an action and Alt+C a condition; in a cause tree, Alt+A adds a cause.
     const kind = !e.shiftKey && (treeStyle() ? {a: 'cause'} : {a: 'action', c: 'condition'})[code];
-    const status = treeStyle() && !e.shiftKey && {1: 'possible', 2: 'confirmed', 3: 'ruled-out'}[code];
+    const status = !e.shiftKey && {1: 'possible', 2: 'confirmed', 3: 'ruled-out'}[code];
     if (kind) { e.preventDefault(); addCauseToSelected(kind, false); }
     else if (status) { e.preventDefault(); setNodeStatus(status); }
     else if (code === 'l' && !e.shiftKey) { e.preventDefault(); startLinking(); }

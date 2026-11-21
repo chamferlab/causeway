@@ -97,19 +97,21 @@ function summariseSelected() {
 }
 
 // A candidate cause that the evidence rejects moves to the causes ruled out, with its evidence.
+// In a cause tree it stays on the tree, with the status ruled out.
 function ruleOutSelected() {
-  const n = byId(selected);
-  if (!n || n.id === state.problem.primaryEffectId) return;
-  // In a cause tree a ruled-out cause stays on the tree.
+  const nodes = selection().map(byId).filter(isCause);
+  if (!nodes.length) return;
   if (treeStyle()) { setNodeStatus('ruled-out'); return; }
-  const ids = deletionSet(n.id), others = ids.length - 1;
-  if (others && !confirm(`Rule out "${n.title}"? The ${others} cause${others > 1 ? 's' : ''} that only it supports will be deleted.`)) return;
-  const effect = effectsOf(n.id)[0];
-  toRuledOut(n);
+  const ids = deletionSet(...nodes.map(n => n.id)), others = ids.length - nodes.length;
+  const what = nodes.length === 1 ? `"${nodes[0].title}"` : plural(nodes.length, 'cause');
+  if (others && !confirm(`Rule out ${what}? The ${plural(others, 'cause')} that only ${nodes.length === 1 ? 'it supports' : 'they support'} will be deleted.`)) return;
+  const effect = effectsOf(nodes[0].id).find(e => !ids.includes(e.id));
+  for (const n of nodes) toRuledOut(n);
   deleteNodes(ids);
+  picked.clear();
   selected = effect?.id ?? null;
   render(); persist();
-  setStatus(`Moved "${n.title}" to the causes ruled out`);
+  setStatus(`Moved ${what} to the causes ruled out`);
 }
 // The ruled-out record of a node about to be deleted.
 function toRuledOut(n) {
@@ -134,7 +136,7 @@ function alternativesSelected() {
   if (problem) { setStatus(problem); return; }
   makeAlternatives(ids, effectId);
   render(); persist();
-  setStatus(`${plural(ids.length, 'alternative')} (OR), marked unverified: test them, and rule out all but one`);
+  setStatus(`${plural(ids.length, 'alternative')} (OR), each a hypothesis (H): test them, and rule out all but one`);
 }
 // Keep this one: the cause's alternative stays, and the causes of the others are ruled out.
 function keepAlternative() {
@@ -158,9 +160,9 @@ function addScenarioToSelected(edit = true) {
   const action = addScenario(n.id);
   picked.clear();
   addedCause(action, edit);
-  setStatus(grouped ? 'Added an alternative (OR): an action and a condition, both unverified. Name them'
+  setStatus(grouped ? 'Added an alternative (OR): an action and a condition, both hypotheses (H). Name them'
     : had ? `The ${plural(had, 'cause')} of "${n.title}" are now one alternative, and a second is added: an action and a condition (OR). Name them`
-    : 'Added two alternatives (OR), each an action and a condition, all unverified. Name them');
+    : 'Added two alternatives (OR), each an action and a condition, all hypotheses (H). Name them');
 }
 // The selected causes of one effect become one alternative: all needed together (AND).
 function joinSelected() {
@@ -170,7 +172,7 @@ function joinSelected() {
   if (action) { picked.clear(); addedCause(action, true); }
   else { render(); persist(); }
   setStatus(action ? `${plural(ids.length, 'cause')} made one alternative; a second alternative is added (OR): name its action and condition`
-    : `${plural(ids.length, 'cause')} made one alternative (AND), unverified until the evidence settles it`);
+    : `${plural(ids.length, 'cause')} made one alternative (AND), hypotheses (H) until the evidence settles it`);
 }
 function moveScenarioSelected(key) {
   const effectId = layout.parent.get(selected);
@@ -179,14 +181,16 @@ function moveScenarioSelected(key) {
   setStatus(key === 'new' ? 'Now an alternative of its own' : 'Moved to that alternative');
 }
 
-// A cause tree: Alt+1, Alt+2, and Alt+3 set the status of the selected causes. A confirmed cause happened,
+// Alt+1, Alt+2, and Alt+3 set the status of the selected causes; in Apollo, Alt+3 rules them out, to
+// the causes ruled out. A confirmed cause happened,
 // so the effects it leads to did too: the possible ones on the way to the primary effect are confirmed
 // with it. A ruled-out effect stops the way; the issues list flags it. When a confirmed cause becomes
 // a hypothesis or is ruled out, the effects it confirmed go back to hypotheses: each one that has no
 // other confirmed cause and no evidence of its own.
 function setNodeStatus(status) {
   const nodes = selection().map(byId).filter(isCause);
-  if (!nodes.length || !treeStyle()) return;
+  if (!nodes.length) return;
+  if (status === 'ruled-out' && !treeStyle()) { ruleOutSelected(); return; }
   let more = 0, fewer = 0;
   for (const n of nodes) {
     const was = n.status;

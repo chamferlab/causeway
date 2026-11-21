@@ -33,8 +33,8 @@ function nodeMarkup(b, opts) {
   else if (issue === 'error') s += `<rect x="-5" y="-5" width="${w + 10}" height="${h + 10}" rx="11" fill="none" stroke="${C.issue}" stroke-width="2" stroke-dasharray="5 4"/>`;
   s += `<rect width="${w}" height="${h}" rx="8" ${attrs({fill: c.fill, stroke: c.stroke, 'stroke-width': c.dash || n.kind === 'condition' ? 1.5 : isPrimary ? 2 : 1, 'stroke-dasharray': c.dash})}/>`;
   const type = CAUSE_TYPES[n.causeType]?.tag;
-  const kind = isPrimary ? KINDS.effect.label : statusBadge(n) ? [n.status === 'ruled-out' && 'RULED OUT', type].filter(Boolean).join(' · ') : [n.kind === 'effect' ? 'EFFECT' : treeStyle() ? STATUSES[n.status].label
-    : n.kind === 'cause' ? 'CAUSE · CHOOSE A TYPE' : KINDS[n.kind].label, type].filter(Boolean).join(' · ');
+  const kind = isPrimary ? KINDS.effect.label : treeBadge(n) ? [n.status === 'ruled-out' && 'RULED OUT', type].filter(Boolean).join(' · ') : [n.kind === 'effect' ? 'EFFECT' : treeStyle() ? STATUSES[n.status].label
+    : n.kind === 'cause' ? 'CAUSE · CHOOSE A TYPE' : KINDS[n.kind].label, isCause(n) && n.status === 'ruled-out' && 'RULED OUT', type].filter(Boolean).join(' · ');
   const kl = kindLine(n);
   if (kl) s += `<text x="${NODE_PAD_X}" y="${NODE_PAD_Y + 9}" font-size="9.5" font-weight="700" letter-spacing="0.8" fill="${c.sub}">${kind}</text>`;
   s += `<text x="${NODE_PAD_X}" font-size="${TITLE_SIZE}" font-weight="600" fill="${c.text}">`;
@@ -76,7 +76,7 @@ function nodeMarkup(b, opts) {
     const open = !collapsed.has(n.id);
     s += `<g class="toggle" transform="translate(${w} ${h / 2})"><title>${open ? 'Collapse' : 'Expand'} this branch (Space)</title><circle r="8" fill="${C.panel}" stroke="${C.wire}" stroke-width="1.5"/><path d="M -3.5 0 H 3.5${open ? '' : ' M 0 -3.5 V 3.5'}" stroke="${C.stop}" stroke-width="1.6"/></g>`;
   }
-  // A cause tree's status badge: H for a hypothesis, a tick for confirmed, a cross for ruled out.
+  // The status badge: H for a hypothesis, a tick for confirmed, a cross for ruled out.
   // Orange while a hypothesis or a confirmed cause has no evidence.
   if (statusBadge(n)) {
     const bare = needsEvidence(n), mark = STATUSES[n.status].mark;
@@ -86,8 +86,6 @@ function nodeMarkup(b, opts) {
       : {fill: C.panel, stroke: C.possible.stroke, text: C.possible.text};
     s += `<g class="status-badge" transform="translate(${w - 3} 3)"><title>${STATUSES[n.status].name}${bare ? ': no evidence linked' : ''}</title><circle r="11" fill="${look.fill}" stroke="${C.panel}" stroke-width="2"/>`
       + `<circle r="9.5" fill="none" stroke="${look.stroke}" stroke-width="1.2"/><text y="${mark === 'H' ? 4.5 : 4.8}" font-size="${mark === 'H' ? 12.5 : 13}" font-weight="800" text-anchor="middle" fill="${look.text}">${mark}</text></g>`;
-  } else if (isCause(n) && needsEvidence(n)) {
-    s += `<g transform="translate(${w - 3} 3)"><title>${n.unverified && !treeStyle() ? 'Unverified' : 'No evidence linked'}</title><circle r="11" fill="${C.unverified.fill}" stroke="${C.panel}" stroke-width="2"/><text y="4.5" font-size="13" font-weight="800" text-anchor="middle" fill="${C.unverified.text}">?</text></g>`;
   }
   return s + '</g>';
 }
