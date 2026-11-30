@@ -14,6 +14,10 @@ SRC = ROOT / 'src'
 def build():
     scripts = [path.read_text(encoding='utf-8') for path in sorted((SRC / 'js').glob('*.js'))]
     favicon = 'data:image/svg+xml;base64,' + base64.b64encode((ROOT / 'media' / 'favicon.svg').read_bytes()).decode()
+    # The scripts go inline: a closing script tag in their text would end the page's script there.
+    closing = [script[:40] for script in scripts if re.search(r'</script', script, re.I)]
+    if closing:
+        raise SystemExit(f'Refusing to build: a script holds a closing script tag {closing}.')
     html = (SRC / 'index.html').read_text(encoding='utf-8')
     html = html.replace('@build:favicon', favicon)
     html = html.replace('/* @build:css */', (SRC / 'styles.css').read_text(encoding='utf-8').strip())

@@ -427,3 +427,21 @@ $('themeButton').onclick = () => {
 };
 systemDark.addEventListener('change', () => { if (theme === 'system') applyTheme(); });
 applyTheme();
+
+// ---- Grid ----
+// The dotted grid behind the chart and the DFMEA tree, shown or hidden in this browser only.
+const GRID_KEY = 'causeway-grid';
+let gridShown = true;
+try { gridShown = localStorage.getItem(GRID_KEY) !== 'off'; } catch {}
+function applyGrid() {
+  document.documentElement.classList.toggle('no-grid', !gridShown);
+  document.querySelectorAll('.grid-toggle').forEach(b => b.setAttribute('aria-pressed', gridShown));
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.grid-toggle')) return;
+  gridShown = !gridShown;
+  try { localStorage.setItem(GRID_KEY, gridShown ? 'on' : 'off'); } catch {}
+  applyGrid();
+  setStatus(gridShown ? 'Grid shown' : 'Grid hidden');
+});
+applyGrid();

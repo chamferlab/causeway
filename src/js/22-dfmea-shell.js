@@ -192,8 +192,13 @@ function startDfmea() {
   let saved = null, shown = 'rca';
   try { saved = JSON.parse(localStorage.getItem(DFMEA_STORAGE_KEY)); shown = localStorage.getItem(MODULE_KEY) === 'dfmea' ? 'dfmea' : 'rca'; } catch {}
   let recovered = false;
+  const carried = CARRIED_SESSION?.dfmea;
+  startChoices.dfmea = carriedChoice(saved?.dfmea && {id: saved.dfmea.id, at: saved.savedAt, dirty: saved.dirty}, carried);
+  if (startChoices.dfmea === true) {
+    try { replaceDfmea(normalizeDfmea(carried)); saved = null; } catch { startChoices.dfmea = false; }
+  }
   try { if (saved?.dfmea) { replaceDfmea(normalizeDfmea(saved.dfmea), {saved: !saved.dirty}); recovered = saved.dirty; } } catch {}
-  if (!saved?.dfmea || dfmeaCurrent === null) replaceDfmea(blankDfmea());
+  if (dfmeaCurrent === null) replaceDfmea(blankDfmea());
   if (shown === 'dfmea') {
     setModule('dfmea');
     if (recovered) setStatus('Recovered unsaved DFMEA changes from ' + new Date(saved.savedAt).toLocaleString());

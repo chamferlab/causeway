@@ -69,7 +69,7 @@ In a cause tree, the 5 Whys, the fishbone, and the sequence of events add causes
 
 - **Top bar**: the RCA number, tag, status, and primary effect; undo and redo; the **issues** button; the guide, theme, export, and print buttons; the file commands.
 - **Left rail**: **Learn the methods**; under **Analysis**, the cause-and-effect chart, the 5 Whys, the fishbone, the Is / Is Not, failed vs good, and the sequence of events; under **Records**, the seven RCA records; each with its count. Below them, the legend.
-- **Chart** in the middle, with the edit bar at the bottom: **+ Action**, **+ Condition**, **Delete**, and zoom. Each button shows its key.
+- **Chart** in the middle, with the edit bar at the bottom: **+ Action**, **+ Condition**, **Delete**, zoom, and **Grid**, which shows or hides the dotted grid behind the chart (and behind the DFMEA tree). Each button shows its key. The grid choice is kept in this browser; it is not part of the RCA file.
 - **Properties** on the right, for the selected node, or for the RCA when nothing is selected.
 - **Guide** on the far right, when open: how to use the page shown.
 - **Status bar** at the bottom: the last file action, the counts, and the keys.
@@ -336,6 +336,7 @@ Drag the empty canvas with the right or middle mouse button to pan (a left drag 
 | **Export ▾ → Chart → PDF** | The whole chart, with its heading, on one landscape sheet of A4, A3, or A1, scaled to fit. Each paper shows the text size it gives; at 70 % or more it reads well when printed. The PDF is vector: sharp at any zoom, with text that can be searched and copied, in the PDF base fonts, so it embeds no font. |
 | **Export ▾ → Chart → SVG** | The chart as one self-contained SVG file: colours are attributes, with no stylesheet, font, or image to fetch. It opens in browsers, Inkscape, and Office, and can be edited further. |
 | **Export ▾ → Chart → PNG** | The chart as an image at twice screen resolution (less for very large charts, which browsers limit). |
+| **Export ▾ → Offline → Offline copy** | Causeway itself as one `.html` file, with the RCA and the DFMEA open now inside it. See [Offline](#offline). |
 | **Print ▾ → Full RCA report** | Every record, on landscape pages: cover (RCA number, revision, equipment, seal type, status, customer reference, dates), lead and team, problem definition with the equipment and duty, chart and open rule issues, 5 Whys, fishbone diagrams, Is / Is Not, failed vs good (differences only), sequences of events, evidence log, causes ruled out, solutions with the four criteria, the action plan with read-across, and the sign-off. |
 | **Print ▾ → 8D report** | The same RCA in the eight disciplines of a customer's 8D request: D1 team; D2 problem description, key equipment data, and the Is / Is Not; D3 containment actions; D4 root causes grouped as occurrence, escape point, and systemic (with how each was verified, its evidence, and its chain to the problem), failed vs good (differences only), the causes ruled out, and the chart; D5 the solutions chosen; D6 corrective actions; D7 preventive actions and read-across; D8 closure, with what still stands in the way; and the sign-off. |
 | **Print ▾ → One-page summary** | For management: the problem and its impact, the root causes with how they led to the problem, the actions with their status and whether they worked, read-across, and the sign-off. |
@@ -422,6 +423,12 @@ A DFMEA file has `"type": "causeway-dfmea"` and `"schemaVersion": 1`: `meta` {`n
 Stop point reasons are `outside-control`, `solution-found`, `no-evidence`, and `no-value`. Dates are `YYYY-MM-DD`. Opening a file drops links to missing nodes and links that would close a loop.
 
 ## Offline
+
+**Offline copy.** **Export ▾ → Offline copy** downloads Causeway as one `.html` file, named after the RCA (or the DFMEA, from the DFMEA module), with the RCA and the DFMEA as they are now inside it. Send it to someone who has no access to the host, or keep it for a site visit: it opens by double-click in any recent browser, with no network and no install, and shows the module it was made from. Everything works as usual: edit, save the RCA as a `.json` file, print, export, or make another offline copy.
+
+- Work done in the copy is autosaved in that browser, as usual. Opened again, the copy shows that work, not what it was made with; a newer copy of the same RCA or DFMEA opens with its own content.
+- If the browser holds another RCA or DFMEA with unsaved changes, the copy asks first: **Keep mine** or **Open the copy's**.
+- The copy is the version of Causeway it was made with. It does not update itself; make a new copy for a newer version.
 
 The page has no external references and uses the system fonts, and its Content Security Policy (`default-src 'none'`) makes the browser refuse any network request. It contains no third-party code: the Word documents and PowerPoint decks, the zip files they are, and the PDF are written by Causeway itself, in the browser.
 

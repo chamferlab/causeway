@@ -209,6 +209,8 @@ main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   background-image: radial-gradient(var(--dots) 1px, transparent 1px);
   background-size: 18px 18px;
 }
+html.no-grid #chart, html.no-grid .df-canvas { background-image: none; }
+.editbar .grid-toggle[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 #chart.panning { cursor: grabbing; }
 #chart.linking .node { cursor: crosshair; }
 #chart.dragging, #chart.dragging .node { cursor: grabbing; }

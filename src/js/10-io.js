@@ -255,6 +255,25 @@ $('projectFile').onchange = async e => {
   e.target.value = '';
 };
 
+// ---- Offline copy ----
+// Causeway itself, one HTML file, with the RCA and the DFMEA as they are now: it opens in a browser
+// with no network and no host. The session goes in a JSON script, with "<" escaped so that no text in
+// it can end the script.
+function offlineCopy() {
+  const session = {type: 'causeway-session', exportedAt: new Date().toISOString(), module: appModule, rca: serialize(), dfmea};
+  const json = JSON.stringify(session).replace(/</g, '\\u003c');
+  // The tag names are split so that this script's own text never holds a closing tag, which would end
+  // the script in the page. The app's script is the first in the page.
+  const tag = 'scr' + 'ipt', at = APP_SOURCE.indexOf(`<${tag}>`);
+  return APP_SOURCE.slice(0, at) + `<${tag} type="application/json" id="${SESSION_ID}">${json}</${tag}>\n` + APP_SOURCE.slice(at);
+}
+function exportOffline() {
+  const name = `${appModule === 'dfmea' ? dfmeaBaseName() : baseName()}-causeway.html`;
+  download(name, new Blob([offlineCopy()], {type: 'text/html'}));
+  setStatus(`Downloaded ${name}: open it in any browser, offline`);
+}
+$('exportOffline').onclick = exportOffline;
+
 $('openProject').onclick = openProject;
 $('saveProject').onclick = () => saveProject();
 $('saveProjectAs').onclick = () => saveProject(true);

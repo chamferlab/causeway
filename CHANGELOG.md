@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.26 — 2026-11-30
+
+An offline copy of Causeway with the session in it, and a grid toggle.
+
+- **Export ▾ → Offline copy** downloads Causeway as one `.html` file with the RCA and the DFMEA as they are now inside it, for someone who works offline or has no access to the host. It opens by double-click in any browser, in the module it was made from. Work done in it is autosaved in that browser and kept when it is opened again; if the browser holds another RCA or DFMEA with unsaved changes, it asks before replacing it. A copy of a copy carries only its own session.
+- **Grid**, in the chart's edit bar and the DFMEA tree's zoom bar, shows or hides the dotted grid. The choice is kept in this browser.
+- The build refuses a script that holds a closing script tag, which would end the page's inline script.
+
 ## v1.25 — 2026-11-21
 
 In Apollo, causes have the same status as in a cause tree.

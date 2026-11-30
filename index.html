@@ -221,6 +221,8 @@ main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   background-image: radial-gradient(var(--dots) 1px, transparent 1px);
   background-size: 18px 18px;
 }
+html.no-grid #chart, html.no-grid .df-canvas { background-image: none; }
+.editbar .grid-toggle[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 #chart.panning { cursor: grabbing; }
 #chart.linking .node { cursor: crosshair; }
 #chart.dragging, #chart.dragging .node { cursor: grabbing; }
@@ -910,7 +912,7 @@ textarea.answer { font-size: 14px; font-weight: 600; min-height: 32px; resize: n
       <button id="guideButton" aria-pressed="false" aria-controls="guide" title="Show or hide the guide to the page shown: what it is and how to fill it in">Guide</button>
       <button class="icon" id="themeButton" aria-label="Theme" title="Theme"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button>
       <div class="menu-wrap">
-        <button id="exportButton" aria-expanded="false" aria-controls="exportMenu" title="Export a report as Word or PowerPoint, or the chart as PDF or an image">Export ▾</button>
+        <button id="exportButton" aria-expanded="false" aria-controls="exportMenu" title="Export a report as Word or PowerPoint, the chart as PDF or an image, or an offline copy of Causeway with this session">Export ▾</button>
         <div id="exportMenu" class="popover right" role="menu" hidden>
           <div class="where fmea-only">Word</div>
           <button role="menuitem" id="exportDocxDfmea" class="fmea-only"><b>DFMEA report</b><small>.docx: scope, the worksheet, and the actions</small></button>
@@ -927,6 +929,8 @@ textarea.answer { font-size: 14px; font-weight: 600; min-height: 32px; resize: n
           <button role="menuitem" id="exportSvg"><b>SVG</b><small>Vector, for documents and further editing</small></button>
           <button role="menuitem" id="exportPng"><b>PNG</b><small>Image at twice screen resolution</small></button>
           </div>
+          <div class="where">Offline</div>
+          <button role="menuitem" id="exportOffline"><b>Offline copy</b><small>.html: Causeway with this RCA and DFMEA, to use offline</small></button>
         </div>
       </div>
       <div class="menu-wrap">
@@ -1011,6 +1015,7 @@ textarea.answer { font-size: 14px; font-weight: 600; min-height: 32px; resize: n
       <button id="zoomReset" title="Reset zoom to 100%">100%</button>
       <button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
       <button id="zoomFit" title="Zoom to fit the chart">Fit</button>
+      <button class="grid-toggle" aria-pressed="true" title="Show or hide the grid">Grid</button>
     </div>
   </main>
 
@@ -1034,6 +1039,21 @@ textarea.answer { font-size: 14px; font-weight: 600; min-height: 32px; resize: n
 <script>
 (() => {
 'use strict';
+// The page's own source, kept before anything changes the page, for the offline copy (see 10-io.js):
+// the whole app in one file. The session an offline copy carries is read here, and left out of the
+// source, so that a copy of a copy carries only the session it is made with.
+
+const SESSION_ID = 'causewaySession';
+const [APP_SOURCE, CARRIED_SESSION] = (() => {
+  const page = document.documentElement.cloneNode(true), carried = page.querySelector('#' + SESSION_ID);
+  let session = null;
+  try { session = carried && JSON.parse(carried.textContent); } catch {}
+  // With the line break the copy put after it.
+  if (carried?.nextSibling?.nodeType === Node.TEXT_NODE && carried.nextSibling.data === '\n') carried.nextSibling.remove();
+  carried?.remove();
+  return ['<!DOCTYPE html>\n' + page.outerHTML, session?.type === 'causeway-session' ? session : null];
+})();
+
 // Constants: file format, node kinds, chart geometry and colours.
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -4221,6 +4241,25 @@ $('projectFile').onchange = async e => {
   e.target.value = '';
 };
 
+// ---- Offline copy ----
+// Causeway itself, one HTML file, with the RCA and the DFMEA as they are now: it opens in a browser
+// with no network and no host. The session goes in a JSON script, with "<" escaped so that no text in
+// it can end the script.
+function offlineCopy() {
+  const session = {type: 'causeway-session', exportedAt: new Date().toISOString(), module: appModule, rca: serialize(), dfmea};
+  const json = JSON.stringify(session).replace(/</g, '\\u003c');
+  // The tag names are split so that this script's own text never holds a closing tag, which would end
+  // the script in the page. The app's script is the first in the page.
+  const tag = 'scr' + 'ipt', at = APP_SOURCE.indexOf(`<${tag}>`);
+  return APP_SOURCE.slice(0, at) + `<${tag} type="application/json" id="${SESSION_ID}">${json}</${tag}>\n` + APP_SOURCE.slice(at);
+}
+function exportOffline() {
+  const name = `${appModule === 'dfmea' ? dfmeaBaseName() : baseName()}-causeway.html`;
+  download(name, new Blob([offlineCopy()], {type: 'text/html'}));
+  setStatus(`Downloaded ${name}: open it in any browser, offline`);
+}
+$('exportOffline').onclick = exportOffline;
+
 $('openProject').onclick = openProject;
 $('saveProject').onclick = () => saveProject();
 $('saveProjectAs').onclick = () => saveProject(true);
@@ -5997,6 +6036,24 @@ $('themeButton').onclick = () => {
 };
 systemDark.addEventListener('change', () => { if (theme === 'system') applyTheme(); });
 applyTheme();
+
+// ---- Grid ----
+// The dotted grid behind the chart and the DFMEA tree, shown or hidden in this browser only.
+const GRID_KEY = 'causeway-grid';
+let gridShown = true;
+try { gridShown = localStorage.getItem(GRID_KEY) !== 'off'; } catch {}
+function applyGrid() {
+  document.documentElement.classList.toggle('no-grid', !gridShown);
+  document.querySelectorAll('.grid-toggle').forEach(b => b.setAttribute('aria-pressed', gridShown));
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.grid-toggle')) return;
+  gridShown = !gridShown;
+  try { localStorage.setItem(GRID_KEY, gridShown ? 'on' : 'off'); } catch {}
+  applyGrid();
+  setStatus(gridShown ? 'Grid shown' : 'Grid hidden');
+});
+applyGrid();
 
 // The built-in worked example: high leakage on the single cartridge seal of pump P-101A.
 // People and dates are invented. Fresh ids are made on every load, as for any new RCA.
@@ -8183,6 +8240,7 @@ function structurePage() {
         <button data-dfa="zoom-reset" id="dfZoomReset" title="Reset zoom to 100%">100%</button>
         <button data-dfa="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
         <button data-dfa="zoom-fit" title="Zoom to fit the tree">Fit</button>
+        <button class="grid-toggle" aria-pressed="${gridShown}" title="Show or hide the grid">Grid</button>
       </div>
     </div>
     <aside class="inspector df-props" aria-label="Properties">${dfmeaSelected && dfmeaFind(dfmeaSelected) ? nodeProps() : dfmeaProps()}</aside>
@@ -8795,20 +8853,41 @@ function startDfmea() {
   let saved = null, shown = 'rca';
   try { saved = JSON.parse(localStorage.getItem(DFMEA_STORAGE_KEY)); shown = localStorage.getItem(MODULE_KEY) === 'dfmea' ? 'dfmea' : 'rca'; } catch {}
   let recovered = false;
+  const carried = CARRIED_SESSION?.dfmea;
+  startChoices.dfmea = carriedChoice(saved?.dfmea && {id: saved.dfmea.id, at: saved.savedAt, dirty: saved.dirty}, carried);
+  if (startChoices.dfmea === true) {
+    try { replaceDfmea(normalizeDfmea(carried)); saved = null; } catch { startChoices.dfmea = false; }
+  }
   try { if (saved?.dfmea) { replaceDfmea(normalizeDfmea(saved.dfmea), {saved: !saved.dirty}); recovered = saved.dirty; } } catch {}
-  if (!saved?.dfmea || dfmeaCurrent === null) replaceDfmea(blankDfmea());
+  if (dfmeaCurrent === null) replaceDfmea(blankDfmea());
   if (shown === 'dfmea') {
     setModule('dfmea');
     if (recovered) setStatus('Recovered unsaved DFMEA changes from ' + new Date(saved.savedAt).toLocaleString());
   }
 }
 
-// Startup: restore the autosaved RCA after a crash or a closed tab, or start a new one.
+// Startup: restore the autosaved RCA after a crash or a closed tab, or start a new one. An offline
+// copy opens with the RCA and DFMEA it carries, unless this browser has newer work on the same one.
 
+// Whether to open what an offline copy carries, rather than this browser's autosave: when there is no
+// autosave, when the copy is newer than the autosave of the same RCA or DFMEA, or when the autosave is
+// of another one, saved to its file. 'ask' when the autosave is of another one with unsaved changes.
+function carriedChoice(saved, carried) {
+  if (!carried?.id) return false;
+  if (!saved?.id) return true;
+  if (saved.id === carried.id) return !(saved.at > CARRIED_SESSION.exportedAt);
+  return saved.dirty ? 'ask' : true;
+}
+const startChoices = {};
 (() => {
   let saved = null;
   // The autosave of the tool's earlier name is taken over once, then removed.
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)); localStorage.removeItem(LEGACY_STORAGE_KEY); } catch {}
+  const carried = CARRIED_SESSION?.rca;
+  startChoices.rca = carriedChoice(saved?.rca && {id: saved.rca.id, at: saved.savedAt, dirty: saved.dirty}, carried);
+  if (startChoices.rca === true) {
+    try { replaceState(normalizeProject(carried)); return; } catch { startChoices.rca = false; }
+  }
   if (saved?.rca) {
     try {
       replaceState(normalizeProject(saved.rca), {saved: !saved.dirty});
@@ -8819,6 +8898,26 @@ function startDfmea() {
   replaceState(blankState());
 })();
 startDfmea();
+// An offline copy: its module is shown, and where this browser holds another RCA or DFMEA with unsaved
+// changes, it asks before replacing it.
+if (CARRIED_SESSION) {
+  const opened = startChoices.rca === true || startChoices.dfmea === true;
+  // The module it was made from, if what it carries for that module was opened; otherwise the other.
+  const module = CARRIED_SESSION.module === 'dfmea' ? 'dfmea' : 'rca', other = module === 'dfmea' ? 'rca' : 'dfmea';
+  if (opened) setModule(startChoices[module] === true ? module : other);
+  const ask = ['rca', 'dfmea'].filter(k => startChoices[k] === 'ask');
+  const what = k => k === 'rca' ? `the RCA “${escapeHtml(CARRIED_SESSION.rca.problem?.primaryEffectId && CARRIED_SESSION.rca.nodes?.find(n => n.id === CARRIED_SESSION.rca.problem.primaryEffectId)?.title || 'Untitled')}”`
+    : `the DFMEA “${escapeHtml(CARRIED_SESSION.dfmea.root?.title || 'Untitled DFMEA')}”`;
+  if (ask.length) openDialog(`<h2>Open what this offline copy carries?</h2>
+    <p>This copy carries ${ask.map(what).join(' and ')}. This browser holds ${ask.length > 1 ? 'another RCA and DFMEA' : `another ${ask[0] === 'rca' ? 'RCA' : 'DFMEA'}`} with unsaved changes, which would be lost.</p>
+    <div class="dialog-foot"><button class="button" data-choice="">Keep mine</button><button class="button primary" data-choice="open" autofocus>Open the copy's</button></div>`, () => {
+    if (ask.includes('rca')) replaceState(normalizeProject(CARRIED_SESSION.rca));
+    if (ask.includes('dfmea')) replaceDfmea(normalizeDfmea(CARRIED_SESSION.dfmea));
+    setModule(ask.includes('rca') ? 'rca' : 'dfmea');
+    setStatus('Opened what the offline copy carries');
+  });
+  else if (opened) setStatus('Opened the offline copy');
+}
 
 })();
 </script>

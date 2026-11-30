@@ -34,7 +34,7 @@
       <button id="guideButton" aria-pressed="false" aria-controls="guide" title="Show or hide the guide to the page shown: what it is and how to fill it in">Guide</button>
       <button class="icon" id="themeButton" aria-label="Theme" title="Theme"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button>
       <div class="menu-wrap">
-        <button id="exportButton" aria-expanded="false" aria-controls="exportMenu" title="Export a report as Word or PowerPoint, or the chart as PDF or an image">Export ▾</button>
+        <button id="exportButton" aria-expanded="false" aria-controls="exportMenu" title="Export a report as Word or PowerPoint, the chart as PDF or an image, or an offline copy of Causeway with this session">Export ▾</button>
         <div id="exportMenu" class="popover right" role="menu" hidden>
           <div class="where fmea-only">Word</div>
           <button role="menuitem" id="exportDocxDfmea" class="fmea-only"><b>DFMEA report</b><small>.docx: scope, the worksheet, and the actions</small></button>
@@ -51,6 +51,8 @@
           <button role="menuitem" id="exportSvg"><b>SVG</b><small>Vector, for documents and further editing</small></button>
           <button role="menuitem" id="exportPng"><b>PNG</b><small>Image at twice screen resolution</small></button>
           </div>
+          <div class="where">Offline</div>
+          <button role="menuitem" id="exportOffline"><b>Offline copy</b><small>.html: Causeway with this RCA and DFMEA, to use offline</small></button>
         </div>
       </div>
       <div class="menu-wrap">
@@ -135,6 +137,7 @@
       <button id="zoomReset" title="Reset zoom to 100%">100%</button>
       <button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
       <button id="zoomFit" title="Zoom to fit the chart">Fit</button>
+      <button class="grid-toggle" aria-pressed="true" title="Show or hide the grid">Grid</button>
     </div>
   </main>
 

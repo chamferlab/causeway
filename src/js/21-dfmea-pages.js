@@ -87,6 +87,7 @@ function structurePage() {
         <button data-dfa="zoom-reset" id="dfZoomReset" title="Reset zoom to 100%">100%</button>
         <button data-dfa="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
         <button data-dfa="zoom-fit" title="Zoom to fit the tree">Fit</button>
+        <button class="grid-toggle" aria-pressed="${gridShown}" title="Show or hide the grid">Grid</button>
       </div>
     </div>
     <aside class="inspector df-props" aria-label="Properties">${dfmeaSelected && dfmeaFind(dfmeaSelected) ? nodeProps() : dfmeaProps()}</aside>

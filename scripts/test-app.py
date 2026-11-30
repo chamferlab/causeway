@@ -2685,6 +2685,73 @@ def run_tests(b):
     assert not re.search(r'''(?:src|href)\s*=\s*["']?(?:https?:)?//''', html), 'no remote references in the page'
     print('PASS: no network requests', flush=True)
 
+    # ---- Grid ----
+    def grid_image(selector='#chart'):
+        return b.js("return getComputedStyle(document.querySelector(arguments[0])).backgroundImage", [selector])
+    page('chart')
+    assert grid_image() != 'none' and b.js("return document.querySelector('#chart ~ .editbar .grid-toggle, .editbar .grid-toggle').getAttribute('aria-pressed')") == 'true'
+    b.js("document.querySelector('.editbar .grid-toggle').click();return true")
+    assert grid_image() == 'none' and b.js("return localStorage.getItem('causeway-grid')") == 'off'
+    assert b.js("return document.querySelector('.editbar .grid-toggle').getAttribute('aria-pressed')") == 'false'
+    open_app()
+    assert grid_image() == 'none', 'the choice is kept in this browser'
+    click('moduleDfmea')
+    assert grid_image('.df-canvas') == 'none' and b.js("return document.querySelector('.df-zoombar .grid-toggle').getAttribute('aria-pressed')") == 'false', 'and in the DFMEA tree'
+    b.js("document.querySelector('.df-zoombar .grid-toggle').click();return true")
+    assert grid_image('.df-canvas') != 'none'
+    click('moduleRca')
+    assert grid_image() != 'none' and b.js("return localStorage.getItem('causeway-grid')") == 'on'
+    print('PASS: the grid can be hidden and shown, and the choice is kept', flush=True)
+
+    # ---- Offline copy ----
+    def last_download_text():
+        return b.async_js("const done=arguments[arguments.length-1];__downloads.at(-1).text().then(done)")
+    click('loadExample')
+    exported = rca()
+    click('exportButton'); click('exportOffline')
+    copy = last_download_text()
+    assert copy.startswith('<!DOCTYPE html>') and copy.count('id="causewaySession"') == 1
+    session_json = re.search(r'<script type="application/json" id="causewaySession">(.*?)</script>', copy, re.S).group(1)
+    assert '<' not in session_json, 'no text in the session can end its script'
+    session = json.loads(session_json)
+    assert session['type'] == 'causeway-session' and session['module'] == 'rca' and session['rca']['id'] == exported['id'] and session['dfmea']['type'] == 'causeway-dfmea'
+    folder = Path(tempfile.mkdtemp(prefix='causeway-offline-'))
+    try:
+        (folder / 'copy.html').write_text(copy, encoding='utf-8')
+        copy_url = (folder / 'copy.html').as_uri()
+        def open_copy(clear=False):
+            b.call('WebDriver:Navigate', {'url': copy_url})
+            if clear:
+                b.js('localStorage.clear();return true')
+                b.call('WebDriver:Navigate', {'url': copy_url})
+            b.js('''window.__dialogs=[];window.confirm=m=>{__dialogs.push(m);return true};
+                window.__downloads=[];const create=URL.createObjectURL;URL.createObjectURL=blob=>{__downloads.push(blob);return create(blob)};
+                HTMLAnchorElement.prototype.click=function(){};return true''')
+        open_copy(clear=True)
+        assert rca()['id'] == exported['id'] and [n['title'] for n in rca()['nodes']] == [n['title'] for n in exported['nodes']], 'the copy opens with its RCA'
+        assert b.js("return performance.getEntriesByType('resource').filter(r=>!r.name.startsWith('blob:')&&!r.name.startsWith('data:')).length") == 0, 'the copy needs no network'
+        # Work done in the copy is kept: the autosave is newer than the copy.
+        select(exported['nodes'][1]['title']); set_title('Edited in the copy')
+        open_copy()
+        assert 'Edited in the copy' in [n['title'] for n in rca()['nodes']], 'later work in this browser is kept'
+        # A copy of the copy carries only the session it is made with.
+        click('exportButton'); click('exportOffline')
+        again = last_download_text()
+        assert again.count('id="causewaySession"') == 1 and 'Edited in the copy' in again
+        assert again.split('id="causewaySession"')[0] == copy.split('id="causewaySession"')[0], 'the app around it is the same'
+        # Another RCA with unsaved changes in this browser: the copy asks before replacing it.
+        click('newProject'); b.js('document.querySelector("#dialog [data-choice=apollo]").click();return true')
+        set_title('My own unsaved RCA')
+        mine = rca()['id']
+        open_copy()
+        assert rca()['id'] == mine and 'Open what this offline copy carries?' in b.js("return document.getElementById('dialog').open ? document.getElementById('dialog').textContent : ''")
+        b.js('document.querySelector("#dialog [data-choice=open]").click();return true')
+        assert rca()['id'] == exported['id'], 'opened on request'
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    open_app()
+    print('PASS: offline copy: the app in one HTML file with the session, opened offline, with this browser\'s work kept', flush=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
