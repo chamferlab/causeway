@@ -164,7 +164,7 @@ class DocxWriter {
     if (t === 'TABLE') return [this.table(el, sub)];
     if (t === 'FIGURE' || t === 'svg') {
       // A chart split into parts has one part on each page, as in print.
-      if (el.previousElementSibling?.tagName === 'FIGURE') this.pageBreak = true;
+      if (el.previousElementSibling?.matches('figure:not(.r-key)')) this.pageBreak = true;
       const svg = t === 'svg' ? el : el.querySelector('svg');
       const out = svg ? [this.picture(svg)] : [];
       return [...out, ...[...el.children].filter(n => n.tagName === 'FIGCAPTION').flatMap(n => this.block(n, sub))];
@@ -175,11 +175,15 @@ class DocxWriter {
     const pic = this.pictures.get(svg);
     if (!pic) return '';
     // Fit the text width, and the page height less room for a heading.
-    const maxW = DOCX_TEXT_W * EMU_PER_TWIP, maxH = (DOCX_PAGE.h - 2 * DOCX_PAGE.margin - 1400) * EMU_PER_TWIP;
+    // And for the legend, above a chart.
+    const figure = svg.closest('figure'), room = figure?.previousElementSibling?.matches('.r-key') ? 2500 : 1400;
+    // A legend stays with its chart, and a picture with its caption; not with whatever comes after.
+    const keep = figure?.matches('.r-key') || figure?.querySelector('figcaption') ? '<w:keepNext/>' : '';
+    const maxW = DOCX_TEXT_W * EMU_PER_TWIP, maxH = (DOCX_PAGE.h - 2 * DOCX_PAGE.margin - room) * EMU_PER_TWIP;
     const k = Math.min(1, maxW / (pic.w * EMU_PER_PX), maxH / (pic.h * EMU_PER_PX));
     const cx = Math.round(pic.w * EMU_PER_PX * k), cy = Math.round(pic.h * EMU_PER_PX * k);
     this.first = false;
-    return `<w:p><w:pPr>${this.pPr('<w:keepNext/><w:jc w:val="center"/>')}</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>
+    return `<w:p><w:pPr>${this.pPr(keep + '<w:jc w:val="center"/>')}</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>
       <wp:docPr id="${pic.id}" name="${pic.name}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
       <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${pic.id}" name="${pic.name}"/><pic:cNvPicPr/></pic:nvPicPr>
       <pic:blipFill><a:blip r:embed="${pic.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
@@ -562,17 +566,16 @@ async function pdfDocument({w, h}, content, alphas, title) {
   return new Blob(parts, {type: 'application/pdf'});
 }
 
-// The scale at which the whole chart, with its heading, fits a sheet of the given paper.
+// The scale at which the whole chart, with its heading and legend, fits a sheet of the given paper.
 function pdfFit(paper) {
-  const l = fullLayout(), b = l.bounds, p = PDF_PAPERS[paper];
-  const w = b.r - b.l + 2 * CHART_PAD, h = b.b - b.t + 2 * CHART_PAD + 44;
+  const p = PDF_PAPERS[paper], svg = new DOMParser().parseFromString(chartSvg(fullLayout()), 'image/svg+xml').documentElement;
+  const [, , w, h] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
   // Chart units are CSS pixels: 0.75 points each at 100 %.
-  return {l, scale: Math.min((p.w - 2 * PDF_MARGIN) / (w * 0.75), (p.h - 2 * PDF_MARGIN) / (h * 0.75))};
+  return {svg, scale: Math.min((p.w - 2 * PDF_MARGIN) / (w * 0.75), (p.h - 2 * PDF_MARGIN) / (h * 0.75))};
 }
 
 async function chartPdf(paper) {
-  const {l, scale} = pdfFit(paper), p = PDF_PAPERS[paper];
-  const svg = new DOMParser().parseFromString(chartSvg(l), 'image/svg+xml').documentElement;
+  const {svg, scale} = pdfFit(paper), p = PDF_PAPERS[paper];
   const [vx, vy, vw, vh] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
   const k = scale * 0.75, ox = (p.w - vw * k) / 2, oy = (p.h - vh * k) / 2;
   const painter = new PdfPainter();

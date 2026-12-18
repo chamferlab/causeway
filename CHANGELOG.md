@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.27 — 2026-12-18
+
+A legend with every exported chart.
+
+- The chart as **PDF**, **SVG**, or **PNG** has a legend under it, and the full and 8D reports, in print, Word, and PowerPoint, have one above the chart. Each mark is drawn as on the chart, and only the marks that the chart uses are listed.
+- In the full report, the drawn legend replaces the long description of the colours in words.
+
 ## v1.26 — 2026-11-30
 
 An offline copy of Causeway with the session in it, and a grid toggle.

@@ -623,6 +623,8 @@ table.criteria td:nth-child(2) { width: 190px; padding-right: 10px; }
   #report .r-none { color: #5b6b7a; font-style: italic; }
   #report figure { margin: 0; break-inside: avoid; }
   #report figure + figure { break-before: page; }
+  #report figure.r-key { margin-bottom: 2mm; break-after: avoid; }
+  #report figure.r-key + figure { break-before: auto; }
   #report figcaption { margin-top: 2mm; font-size: 8pt; color: #5b6b7a; }
   #report figure svg { display: block; }
   #report .r-legend { margin: 0 0 3mm; font-size: 8pt; color: #3d4f60; }

@@ -1622,6 +1622,10 @@ def run_tests(b):
     assert parsed == {'error': False, 'nodes': nodes_total, 'root': 'svg', 'toggles': 0}, parsed
     assert not re.search(r'href|url\(|<style|https?:', svg_text.replace('xmlns="http://www.w3.org/2000/svg"', '')), 'the SVG references nothing outside itself'
     assert 'fill="#0b5f66"' in svg_text, 'colours are attributes'
+    legend = b.js('''const d=new DOMParser().parseFromString(arguments[0],"image/svg+xml"),k=d.querySelectorAll(".chart-legend");
+        return {n:k.length,labels:[...k[0].querySelectorAll("text:last-child")].map(t=>t.textContent)}''', [svg_text])
+    assert legend['n'] == 1 and {'Primary effect', 'Action', 'Condition', 'All were needed', 'Confirmed', 'Evidence cited'} <= set(legend['labels']), legend
+    assert 'Alternatives: one was needed' not in legend['labels'] and 'Ruled out' not in legend['labels'], 'the legend has only the marks on the chart'
     assert b.js('return document.getElementById("exportMenu").hidden')
     print('PASS: SVG export: whole chart, self-contained', flush=True)
 
@@ -1634,12 +1638,13 @@ def run_tests(b):
 
     b.js('window.dispatchEvent(new Event("beforeprint"));return true')
     report = b.js('''const r=document.getElementById("report");return {h2:[...r.querySelectorAll("h2")].map(h=>h.textContent),
-        figures:r.querySelectorAll("figure:not(.r-fish):not(.r-timeline)").length,nodes:[...r.querySelectorAll("figure:not(.r-fish):not(.r-timeline) svg")].map(s=>s.querySelectorAll(".node").length),
+        keys:r.querySelectorAll("figure.r-key .chart-legend").length,figures:r.querySelectorAll("figure:not(.r-fish):not(.r-timeline):not(.r-key)").length,nodes:[...r.querySelectorAll("figure:not(.r-fish):not(.r-timeline):not(.r-key) svg")].map(s=>s.querySelectorAll(".node").length),
         fish:[...r.querySelectorAll("figure.r-fish svg")].map(s=>s.querySelectorAll(".fish-row").length),
         evidence:[...r.querySelectorAll("section")].find(x=>x.querySelector("h2")?.textContent==="Evidence log").querySelectorAll("tbody tr").length,
         events:[...r.querySelectorAll("figure.r-timeline svg")].map(s=>s.querySelectorAll(".tl-row").length),
         whys:r.querySelectorAll(".r-whys li").length,text:r.textContent}''')
     assert report['h2'] == ['Problem definition', 'Cause-and-effect chart', '5 Whys', 'Fishbone', 'Is / Is Not', 'Failed vs good', 'Sequence of events', 'Evidence log', 'Causes ruled out', 'Solutions', 'Action plan', 'Sign-off'], report['h2']
+    assert report['keys'] == 1, 'one legend, before the chart'
     assert report['figures'] == 2 and all(n > 0 for n in report['nodes']), 'the wide chart is split across two pages'
     assert report['evidence'] == len(rca()['evidence'])
     assert report['whys'] == sum(len(c['steps']) for c in rca()['fiveWhys']), 'the report lists every why'
@@ -2312,7 +2317,7 @@ def run_tests(b):
     heads = [''.join(t.text or '' for t in p.iter(W + 't')) for p in doc.iter(W + 'p') if any(s.get(W + 'val') == 'Heading1' for s in p.iter(W + 'pStyle'))]
     assert heads == ['Problem definition', 'Cause-and-effect chart', '5 Whys', 'Fishbone', 'Is / Is Not', 'Failed vs good', 'Sequence of events', 'Evidence log', 'Causes ruled out', 'Solutions', 'Action plan', 'Sign-off'], heads
     assert 'Title' in styles and 'High seal leakage, 15 ml/min (limit under 1 ml/min)' in text and 'Add a cyclone separator to the flush (Plan 11 + 31)' in text
-    assert len([n for n in z.namelist() if n.startswith('word/media/')]) >= 3, 'the chart, fishbone, and timeline are pictures'
+    assert len([n for n in z.namelist() if n.startswith('word/media/')]) >= 4, 'the chart, its legend, the fishbone, and the timeline are pictures'
     assert len(list(doc.iter(W + 'pageBreakBefore'))) >= 5, 'sections start on a new page as in print'
     assert len(list(doc.iter(W + 'tblHeader'))) >= 8, 'table headers repeat on each page'
     rels = z.read('word/_rels/document.xml.rels').decode()
@@ -2349,7 +2354,7 @@ def run_tests(b):
     assert any('continued' in t for t in titles), 'a long section runs on to another slide'
     assert all(s[-1] == f'{i + 1} / {len(slides)}' for i, s in enumerate(slides)), 'every slide is numbered'
     assert any('Add a cyclone separator to the flush (Plan 11 + 31)' in t for s in slides for t in s)
-    assert len([x for x in z.namelist() if x.startswith('ppt/media/')]) >= 3, 'the chart, fishbone, and timeline are pictures'
+    assert len([x for x in z.namelist() if x.startswith('ppt/media/')]) >= 4, 'the chart, its legend, the fishbone, and the timeline are pictures'
     z, slides = deck('exportPptx8d')
     text = ' '.join(t for s in slides for t in s)
     assert all(f'D{i}' in text for i in range(1, 9)) and 'Escape point' in text and 'Not ready to close' in text
@@ -2374,6 +2379,7 @@ def run_tests(b):
         assert pdf[int(row[:10]):].startswith(f'{n} 0 obj'.encode()), n
     content = zlib.decompress(re.search(rb'stream\n(.*?)\nendstream', pdf, re.S).group(1)).decode('latin-1')
     assert '(High seal leakage, 15 ml/min \\(limit under 1 ml/min\\)) Tj' in content
+    assert '(Primary effect) Tj' in content and '(Evidence cited) Tj' in content, 'the PDF has the legend'
     assert content.count(' Tj') > 60 and content.count(' re ') + content.count(' c ') > 50
     assert all(f'/BaseFont /{f}' in pdf.decode('latin-1') for f in ['Helvetica', 'Helvetica-Bold', 'Courier-Bold', 'ZapfDingbats'])
     print('PASS: chart as a vector PDF on a chosen paper size', flush=True)

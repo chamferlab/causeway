@@ -635,6 +635,8 @@ table.criteria td:nth-child(2) { width: 190px; padding-right: 10px; }
   #report .r-none { color: #5b6b7a; font-style: italic; }
   #report figure { margin: 0; break-inside: avoid; }
   #report figure + figure { break-before: page; }
+  #report figure.r-key { margin-bottom: 2mm; break-after: avoid; }
+  #report figure.r-key + figure { break-before: auto; }
   #report figcaption { margin-top: 2mm; font-size: 8pt; color: #5b6b7a; }
   #report figure svg { display: block; }
   #report .r-legend { margin: 0 0 3mm; font-size: 8pt; color: #3d4f60; }
@@ -5619,21 +5621,89 @@ function fullLayout() {
 }
 const CHART_PAD = 28;      // room around the boxes for stop bars, "?" badges, and outlines
 
-// A self-contained SVG of the chart, or of the part of it inside `area` (chart units).
+// The legend of an exported chart: only the marks that the chart has, each drawn as on the chart, in
+// rows no wider than `width`. Returns {s, w, h}, drawn from 0, 0.
+const LEGEND_ROW = 22, LEGEND_MIN_W = 520;
+function chartLegend(l, width) {
+  const C = CHART_COLORS, tree = treeStyle(), causes = [...l.boxes.values()].map(b => b.node).filter(isCause);
+  const items = [], any = test => causes.some(test);
+  // Each item: its label, the width of its mark, and the mark, centred on y = 0.
+  const add = (shown, label, w, mark) => { if (shown) items.push({label, w, mark}); };
+  const box = c => `<rect x="0" y="-6" width="22" height="12" rx="3" ${attrs({fill: c.fill, stroke: c.stroke, 'stroke-width': 1.5, 'stroke-dasharray': c.dash})}/>`;
+  const badge = (mark, fill, text, stroke = fill) => `<circle cx="9" cy="0" r="8.5" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/><text x="9" y="4" font-size="11" font-weight="800" text-anchor="middle" fill="${text}">${mark}</text>`;
+  const pill = (label, o, text, font) => {
+    const w = textWidth(label, 8.5, 700, font) + 12;
+    return [w, `<rect x="0" y="-7.5" width="${w}" height="15" rx="7.5" ${attrs(o)}/><text x="${w / 2}" y="3" font-size="8.5" font-weight="700"${font ? ` font-family="${escapeHtml(font)}"` : ''} text-anchor="middle" fill="${text}">${label}</text>`];
+  };
+  const line = (color, dash) => `<path d="M 0 0 H 24" fill="none" stroke="${color}" stroke-width="1.8"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+
+  const status = {possible: badge('H', C.panel, C.possible.text, C.possible.stroke), confirmed: badge('✓', C.confirmedWire, '#ffffff'), 'ruled-out': badge('✕', C.effect.fill, '#ffffff')};
+  const statusLabel = {possible: 'Hypothesis, to test', confirmed: 'Confirmed', 'ruled-out': 'Ruled out'};
+
+  add(true, 'Primary effect', 22, box(C.effect));
+  if (tree) {
+    // A cause tree shows the status by the box and by the badge: both, side by side.
+    for (const [key, look] of [['possible', C.possible], ['confirmed', C.confirmed], ['ruled-out', C.ruled]])
+      add(any(n => n.status === key), statusLabel[key], 44, `${box(look)}<g transform="translate(26 0)">${status[key]}</g>`);
+  } else {
+    add(any(n => n.kind === 'action'), 'Action', 22, box(C.action));
+    add(any(n => n.kind === 'condition'), 'Condition', 22, box(C.condition));
+    add(any(n => n.kind === 'cause'), 'Cause without a type', 22, box(C.cause));
+    add(l.edges.some(e => e.junction || e.ands?.length), 'All were needed', ...pill('AND', {fill: C.panel, stroke: C.wire, 'stroke-width': 1.5}, C.junctionText));
+    add(l.edges.some(e => e.ors?.length), 'Alternatives: one was needed', ...pill('OR', {fill: C.panel, stroke: C.wire, 'stroke-width': 1.5, 'stroke-dasharray': '3 2'}, C.junctionText));
+  }
+  if (!tree) for (const key of Object.keys(STATUSES)) add(any(n => n.status === key), statusLabel[key], 18, status[key]);
+  const bare = causes.find(needsEvidence);
+  add(bare, 'Orange: no evidence yet', 18, bare && badge(STATUSES[bare.status].mark, C.unverified.fill, C.unverified.text));
+  const cited = causes.concat(rootIds().map(byId)).flatMap(n => n.evidenceIds).map(evidenceById).find(Boolean);
+  add(cited, 'Evidence cited', ...pill(escapeHtml(cited?.code || ''), C.condition.code.stroke ? {fill: C.condition.code.fill, stroke: C.condition.code.stroke} : {fill: C.condition.code.fill}, C.condition.code.text, MONO_FONT));
+  const typed = Object.values(CAUSE_TYPES).filter(t => any(n => CAUSE_TYPES[n.causeType] === t)).map(t => t.tag).join(' · ');
+  add(typed, 'Root cause type', textWidth(typed, 8.5, 700), `<text x="0" y="3" font-size="8.5" font-weight="700" fill="${C.junctionText}">${typed}</text>`);
+  add(any(n => n.controllable), 'We can change it', ...pill('CONTROLLABLE', {fill: C.controllable.fill}, C.controllable.text));
+  const [stopW, stop] = pill('STOP', {fill: C.stop}, C.stopText);
+  add(any(n => n.stopPoint), 'Stop point: the branch ends', stopW + 12, stop + `<path d="M ${stopW + 5} -7 V 7 M ${stopW + 10} -7 V 7" stroke="${C.stop}" stroke-width="3"/>`);
+  add(l.edges.some(e => e.shared), 'Further link of a shared cause', 24, line(C.shared, '6 4'));
+  add(l.summaries.length, 'Summary: one cause of them all', 16, `<path d="M 0 -8 Q 6 -8 6 -4 Q 6 0 12 0 Q 6 0 6 4 Q 6 8 0 8 M 12 0 H 16" fill="none" stroke="${C.wire}" stroke-width="1.6"/>`);
+  const errors = issueMap(ruleIssues());
+  add([...l.boxes.keys()].some(id => errors.get(id) === 'error'), 'Open rule issue', 24, `<rect x="0" y="-7" width="24" height="14" rx="4" fill="none" stroke="${C.issue}" stroke-width="2" stroke-dasharray="5 4"/>`);
+
+  let s = '', x = 0, row = 0, w = 0;
+  for (const i of items) {
+    const iw = i.w + 6 + textWidth(i.label, 10.5);
+    if (x && x + iw > width) { x = 0; row++; }
+    s += `<g transform="translate(${x} ${row * LEGEND_ROW + LEGEND_ROW / 2})">${i.mark}<text x="${i.w + 6}" y="3.8" font-size="10.5" fill="${C.junctionText}">${i.label}</text></g>`;
+    w = Math.max(w, x + iw);
+    x += iw + 18;
+  }
+  return {s: `<g class="chart-legend" font-family="${escapeHtml(CHART_FONT)}">${s}</g>`, w, h: (row + 1) * LEGEND_ROW};
+}
+// The legend as a figure of its own, before the chart in a report, so that it keeps its size whatever
+// the scale of the chart.
+function legendFigure(l) {
+  const k = chartLegend(l, PRINT_W - 4), w = Math.ceil(k.w) + 4;
+  return `<figure class="r-key"><svg xmlns="${NS}" width="${w}" height="${k.h}" viewBox="-2 0 ${w} ${k.h}"><title>Legend</title>${k.s}</svg></figure>`;
+}
+
+// A self-contained SVG of the chart, or of the part of it inside `area` (chart units). With the
+// heading comes the legend, under the chart.
 function chartSvg(l, {area, heading = true, scale = 1} = {}) {
   const b = l.bounds;
   const full = {x: b.l - CHART_PAD, y: b.t - CHART_PAD, w: b.r - b.l + 2 * CHART_PAD, h: b.b - b.t + 2 * CHART_PAD};
-  const v = area || full, top = heading ? 44 : 0;
-  const w = v.w * scale, h = (v.h + top) * scale;
-  let s = `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="${v.x} ${v.y - top} ${v.w} ${v.h + top}" font-family="${escapeHtml(CHART_FONT)}">`;
+  const v = {...area || full}, top = heading ? 44 : 0;
+  // A small chart is widened, so that its legend does not stand in a tall column.
+  if (heading) v.w = Math.max(v.w, LEGEND_MIN_W);
+  const legend = heading ? chartLegend(l, v.w - 2 * CHART_PAD) : null, foot = legend ? legend.h + 24 : 0;
+  const w = v.w * scale, h = (v.h + top + foot) * scale;
+  let s = `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="${v.x} ${v.y - top} ${v.w} ${v.h + top + foot}" font-family="${escapeHtml(CHART_FONT)}">`;
   s += `<title>${escapeHtml(rcaName())}</title>`;
-  s += `<rect x="${v.x}" y="${v.y - top}" width="${v.w}" height="${v.h + top}" fill="${CHART_COLORS.panel}"/>`;
+  s += `<rect x="${v.x}" y="${v.y - top}" width="${v.w}" height="${v.h + top + foot}" fill="${CHART_COLORS.panel}"/>`;
   if (heading) {
     const meta = [state.meta.rcaNumber, state.meta.equipmentTag, today()].filter(x => x?.trim()).join(' · ');
     s += `<text x="${v.x + CHART_PAD}" y="${v.y - top + 22}" font-size="15" font-weight="700" fill="${CHART_COLORS.stop}">${escapeHtml(primaryEffect()?.title || 'Untitled RCA')}</text>`;
     s += `<text x="${v.x + CHART_PAD}" y="${v.y - top + 38}" font-size="10.5" fill="#5b6b7a">${escapeHtml(meta)}</text>`;
   }
   s += chartMarkup(l, {issues: issueMap(ruleIssues())});
+  if (legend) s += `<path d="M ${v.x + CHART_PAD} ${v.y + v.h} H ${v.x + v.w - CHART_PAD}" fill="none" stroke="#d5dde4" stroke-width="1"/><g transform="translate(${v.x + CHART_PAD} ${v.y + v.h + 10})">${legend.s}</g>`;
   return s + '</svg>';
 }
 
@@ -5722,16 +5792,16 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.menu-wra
 // ---- Printed report ----
 // Built just before printing, so Ctrl+P prints the current RCA as well.
 
-// The printable area of a landscape A4 or Letter page, less the chart heading, in CSS pixels.
-const PRINT_W = 1000, PRINT_H = 600, PRINT_MIN_SCALE = 0.55;
+// The printable area of a landscape A4 or Letter page, less the chart heading and legend, in CSS pixels.
+const PRINT_W = 1000, PRINT_H = 560, PRINT_MIN_SCALE = 0.55;
 
 // The chart as one or more page-sized figures. When it cannot fit one page at a readable size, it is
-// split into tiles; horizontal cuts fall between columns, so no box is cut across.
+// split into tiles; horizontal cuts fall between columns, so no box is cut across. The legend comes first.
 function chartFigures() {
   const l = fullLayout(), b = l.bounds;
   const cw = b.r - b.l + 2 * CHART_PAD, ch = b.b - b.t + 2 * CHART_PAD;
   const fit = Math.min(1, PRINT_W / cw, PRINT_H / ch);
-  if (fit >= PRINT_MIN_SCALE) return [`<figure>${chartSvg(l, {heading: false, scale: fit})}</figure>`];
+  if (fit >= PRINT_MIN_SCALE) return [legendFigure(l), `<figure>${chartSvg(l, {heading: false, scale: fit})}</figure>`];
   const s = PRINT_MIN_SCALE, column = NODE_W + l.gap;
   const perTile = Math.max(1, Math.floor((PRINT_W / s - 2 * CHART_PAD) / column));
   const tileW = perTile * column, tileH = PRINT_H / s;
@@ -5741,7 +5811,7 @@ function chartFigures() {
     const area = {x: b.l - CHART_PAD + c * tileW, y: b.t - CHART_PAD + r * tileH, w: tileW + (c === cols - 1 ? 2 * CHART_PAD : CHART_PAD), h: Math.min(tileH, ch - r * tileH)};
     figures.push(`<figure>${chartSvg(l, {area, heading: false, scale: s})}<figcaption>Chart, part ${figures.length + 1} of ${rows * cols}: row ${r + 1}, column ${c + 1}. Read left to right.</figcaption></figure>`);
   }
-  return figures;
+  return [legendFigure(l), ...figures];
 }
 
 // The pieces every layout shares.
@@ -5828,8 +5898,8 @@ function fullReport() {
     <section class="r-page">
       <h2>${treeStyle() ? 'Cause tree' : 'Cause-and-effect chart'}</h2>
       <p class="r-legend">${treeStyle()
-        ? 'Read left to right: each effect, then its possible causes. Red: primary effect. Solid teal, with a bold link: confirmed. White, dashed, H: hypothesis, still to test. Grey, RULED OUT, ✕: ruled out. E-codes: evidence. Orange badge: no evidence. Double bar and STOP: stop point. OCCURRENCE, ESCAPE, SYSTEMIC on the top line: root cause type. Dashed purple: a further link of a shared cause.'
-        : 'Read left to right: each effect, then the causes that were all needed for it (AND). OR, dashed: alternatives, one of which was needed, still to settle; the causes of one alternative are joined by their own AND. Red: primary effect. Dark: action. Light: condition. Badge: H, hypothesis, still to test; ✓, confirmed. E-codes: evidence. Orange badge: no evidence. Double bar and STOP: stop point. OCCURRENCE, ESCAPE, SYSTEMIC on the top line: root cause type. Dashed purple: a further link of a shared cause.'}</p>
+        ? 'Read left to right: each effect, then its possible causes, any of which may explain it.'
+        : 'Read left to right: each effect, then the causes that were all needed for it (AND). OR, dashed: alternatives, one of which was needed, still to settle; the causes of one alternative are joined by their own AND.'}</p>
       ${chartFigures().join('')}
       ${issues.length ? `<h3>Open rule issues</h3><ul>${issues.map(i => `<li class="${i.level === 'error' ? 'r-issue-error' : ''}">${escapeHtml(issueTitle(i))}: ${escapeHtml(i.text)}</li>`).join('')}</ul>` : ''}
     </section>
@@ -6975,7 +7045,7 @@ class DocxWriter {
     if (t === 'TABLE') return [this.table(el, sub)];
     if (t === 'FIGURE' || t === 'svg') {
       // A chart split into parts has one part on each page, as in print.
-      if (el.previousElementSibling?.tagName === 'FIGURE') this.pageBreak = true;
+      if (el.previousElementSibling?.matches('figure:not(.r-key)')) this.pageBreak = true;
       const svg = t === 'svg' ? el : el.querySelector('svg');
       const out = svg ? [this.picture(svg)] : [];
       return [...out, ...[...el.children].filter(n => n.tagName === 'FIGCAPTION').flatMap(n => this.block(n, sub))];
@@ -6986,11 +7056,15 @@ class DocxWriter {
     const pic = this.pictures.get(svg);
     if (!pic) return '';
     // Fit the text width, and the page height less room for a heading.
-    const maxW = DOCX_TEXT_W * EMU_PER_TWIP, maxH = (DOCX_PAGE.h - 2 * DOCX_PAGE.margin - 1400) * EMU_PER_TWIP;
+    // And for the legend, above a chart.
+    const figure = svg.closest('figure'), room = figure?.previousElementSibling?.matches('.r-key') ? 2500 : 1400;
+    // A legend stays with its chart, and a picture with its caption; not with whatever comes after.
+    const keep = figure?.matches('.r-key') || figure?.querySelector('figcaption') ? '<w:keepNext/>' : '';
+    const maxW = DOCX_TEXT_W * EMU_PER_TWIP, maxH = (DOCX_PAGE.h - 2 * DOCX_PAGE.margin - room) * EMU_PER_TWIP;
     const k = Math.min(1, maxW / (pic.w * EMU_PER_PX), maxH / (pic.h * EMU_PER_PX));
     const cx = Math.round(pic.w * EMU_PER_PX * k), cy = Math.round(pic.h * EMU_PER_PX * k);
     this.first = false;
-    return `<w:p><w:pPr>${this.pPr('<w:keepNext/><w:jc w:val="center"/>')}</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>
+    return `<w:p><w:pPr>${this.pPr(keep + '<w:jc w:val="center"/>')}</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>
       <wp:docPr id="${pic.id}" name="${pic.name}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
       <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${pic.id}" name="${pic.name}"/><pic:cNvPicPr/></pic:nvPicPr>
       <pic:blipFill><a:blip r:embed="${pic.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
@@ -7373,17 +7447,16 @@ async function pdfDocument({w, h}, content, alphas, title) {
   return new Blob(parts, {type: 'application/pdf'});
 }
 
-// The scale at which the whole chart, with its heading, fits a sheet of the given paper.
+// The scale at which the whole chart, with its heading and legend, fits a sheet of the given paper.
 function pdfFit(paper) {
-  const l = fullLayout(), b = l.bounds, p = PDF_PAPERS[paper];
-  const w = b.r - b.l + 2 * CHART_PAD, h = b.b - b.t + 2 * CHART_PAD + 44;
+  const p = PDF_PAPERS[paper], svg = new DOMParser().parseFromString(chartSvg(fullLayout()), 'image/svg+xml').documentElement;
+  const [, , w, h] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
   // Chart units are CSS pixels: 0.75 points each at 100 %.
-  return {l, scale: Math.min((p.w - 2 * PDF_MARGIN) / (w * 0.75), (p.h - 2 * PDF_MARGIN) / (h * 0.75))};
+  return {svg, scale: Math.min((p.w - 2 * PDF_MARGIN) / (w * 0.75), (p.h - 2 * PDF_MARGIN) / (h * 0.75))};
 }
 
 async function chartPdf(paper) {
-  const {l, scale} = pdfFit(paper), p = PDF_PAPERS[paper];
-  const svg = new DOMParser().parseFromString(chartSvg(l), 'image/svg+xml').documentElement;
+  const {svg, scale} = pdfFit(paper), p = PDF_PAPERS[paper];
   const [vx, vy, vw, vh] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
   const k = scale * 0.75, ox = (p.w - vw * k) / 2, oy = (p.h - vh * k) / 2;
   const painter = new PdfPainter();
